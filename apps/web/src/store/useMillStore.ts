@@ -97,9 +97,25 @@ interface MillStoreState {
   analyticsPanelOpen: boolean;
   replayIndex: number | null;
 
+  // Phase 6+ Human-Like Walkthrough State
+  walkthroughPerspective: 'first' | 'third';
+  headlampEnabled: boolean;
+  nearbyAssetId: string | null;
+  walkthroughSurface: 'concrete' | 'grass' | 'steel';
+  walkthroughZoneLabel: string;
+  pointerLocked: boolean;
+
   selectView: (view: CameraViewId) => void;
   setCameraMode: (mode: CameraControlMode) => void;
   toggleCameraMode: () => void;
+  toggleWalkthroughPerspective: () => void;
+  toggleHeadlamp: () => void;
+  setPointerLocked: (locked: boolean) => void;
+  setWalkthroughHudState: (patch: {
+    nearbyAssetId: string | null;
+    surface: 'concrete' | 'grass' | 'steel';
+    zoneLabel: string;
+  }) => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
   setLightingMode: (mode: LightingMode) => void;
@@ -324,10 +340,19 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   analyticsPanelOpen: false,
   replayIndex: null,
 
+  walkthroughPerspective: 'first',
+  headlampEnabled: false,
+  nearbyAssetId: null,
+  walkthroughSurface: 'concrete',
+  walkthroughZoneLabel: 'Zona 1 · Hulu',
+  pointerLocked: false,
+
   selectView: (view) =>
     set((state) => ({
       activeView: view,
       cameraMode: 'orbit',
+      pointerLocked: false,
+      nearbyAssetId: null,
       selectedAssetId: null,
       cameraRequestId: state.cameraRequestId + 1,
     })),
@@ -335,6 +360,10 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   setCameraMode: (cameraMode) =>
     set((state) => ({
       cameraMode,
+      headlampEnabled:
+        cameraMode === 'walkthrough' ? state.lightingMode === 'night' : false,
+      pointerLocked: cameraMode === 'walkthrough' ? state.pointerLocked : false,
+      nearbyAssetId: cameraMode === 'walkthrough' ? state.nearbyAssetId : null,
       selectedAssetId: cameraMode === 'walkthrough' ? null : state.selectedAssetId,
       cameraRequestId: cameraMode === 'orbit' ? state.cameraRequestId + 1 : state.cameraRequestId,
     })),
@@ -344,8 +373,39 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       const next: CameraControlMode = state.cameraMode === 'orbit' ? 'walkthrough' : 'orbit';
       return {
         cameraMode: next,
+        headlampEnabled: next === 'walkthrough' ? state.lightingMode === 'night' : false,
+        pointerLocked: false,
+        nearbyAssetId: null,
         selectedAssetId: next === 'walkthrough' ? null : state.selectedAssetId,
         cameraRequestId: next === 'orbit' ? state.cameraRequestId + 1 : state.cameraRequestId,
+      };
+    }),
+
+  toggleWalkthroughPerspective: () =>
+    set((state) => ({
+      walkthroughPerspective: state.walkthroughPerspective === 'first' ? 'third' : 'first',
+    })),
+
+  toggleHeadlamp: () =>
+    set((state) => ({
+      headlampEnabled: !state.headlampEnabled,
+    })),
+
+  setPointerLocked: (pointerLocked) => set({ pointerLocked }),
+
+  setWalkthroughHudState: ({ nearbyAssetId, surface, zoneLabel }) =>
+    set((state) => {
+      if (
+        state.nearbyAssetId === nearbyAssetId &&
+        state.walkthroughSurface === surface &&
+        state.walkthroughZoneLabel === zoneLabel
+      ) {
+        return state;
+      }
+      return {
+        nearbyAssetId,
+        walkthroughSurface: surface,
+        walkthroughZoneLabel: zoneLabel,
       };
     }),
 
@@ -365,16 +425,17 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
 
       const isNarrowViewport =
         typeof window !== 'undefined' && window.innerWidth < 640;
+      const stayInWalkthrough = state.cameraMode === 'walkthrough';
 
       return {
         selectedAssetId: assetId,
-        activeView: asset.zone,
-        cameraMode: 'orbit',
+        activeView: stayInWalkthrough ? state.activeView : asset.zone,
+        cameraMode: stayInWalkthrough ? 'walkthrough' : 'orbit',
         xrayTankIds: nextXray,
         anomaliesPanelOpen: isNarrowViewport ? false : state.anomaliesPanelOpen,
         visionPipOpen: isNarrowViewport ? false : state.visionPipOpen,
         chaosPanelOpen: isNarrowViewport ? false : state.chaosPanelOpen,
-        cameraRequestId: state.cameraRequestId + 1,
+        cameraRequestId: stayInWalkthrough ? state.cameraRequestId : state.cameraRequestId + 1,
       };
     }),
 

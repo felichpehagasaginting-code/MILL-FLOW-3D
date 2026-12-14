@@ -326,12 +326,15 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kembali ke Live/i }));
     expect(useMillStore.getState().replayIndex).toBeNull();
 
-    // Test Sky Time (Senja), Tropical Rain (R), and Walkthrough Mode (F)
+    // Test Tropical Rain (R), Human Walkthrough Mode (F), and 1st/3rd Person toggle
     fireEvent.keyDown(window, { key: 'r' });
     expect(useMillStore.getState().weatherMode).toBe('rain');
     fireEvent.keyDown(window, { key: 'f' });
     expect(useMillStore.getState().cameraMode).toBe('walkthrough');
-    expect(await screen.findByText(/WASD gerak/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Shift Lari/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /1st Person/i }));
+    expect(useMillStore.getState().walkthroughPerspective).toBe('third');
+    expect(screen.getByRole('button', { name: /3rd Avatar/i })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(useMillStore.getState().cameraMode).toBe('orbit');
   });

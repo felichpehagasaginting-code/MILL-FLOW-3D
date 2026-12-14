@@ -141,7 +141,7 @@ export function App() {
         return;
       }
 
-      if (event.key === 'a' || event.key === 'A') {
+      if ((event.key === 'a' || event.key === 'A') && store.cameraMode !== 'walkthrough') {
         store.toggleAnomaliesPanel();
         return;
       }
