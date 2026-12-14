@@ -40,6 +40,12 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       splatLayerEnabled: false,
       customSplatCloud: null,
       perfHudOpen: false,
+      graphicsPanelOpen: false,
+      audioEnabled: false,
+      activeToast: null,
+      demoTourActive: false,
+      demoTourStepIndex: 0,
+      demoTourPaused: false,
     });
     vi.restoreAllMocks();
     vi.spyOn(visionClient, 'checkVisionHealth').mockResolvedValue({
@@ -270,5 +276,40 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       expect(useMillStore.getState().tick.assets.sterilizer_01?.status).toBe('OPTIMAL');
       expect(triggerAllBtn).not.toBeDisabled();
     });
+  });
+
+  it('switches Graphics Presets (Smooth/Medium/High/Ultra), toggles HDR/Bloom/Shadows, and runs Guided Demo Tour', async () => {
+    vi.spyOn(webglUtils, 'isWebGLAvailable').mockReturnValue(true);
+
+    render(<App />);
+
+    // Open Graphics Settings via hotkey Q
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(await screen.findByText(/Pengaturan Grafis 3D/i)).toBeInTheDocument();
+
+    // Switch to Smooth preset -> disables HDR, Bloom, Shadows, Particles
+    fireEvent.click(screen.getByRole('button', { name: /Smooth/i }));
+    expect(useMillStore.getState().graphics.preset).toBe('smooth');
+    expect(useMillStore.getState().graphics.hdr).toBe(false);
+    expect(useMillStore.getState().graphics.bloom).toBe(false);
+    expect(useMillStore.getState().graphics.shadows).toBe(false);
+
+    // Switch to Ultra preset -> enables all features + 2048px shadow map
+    fireEvent.click(screen.getByRole('button', { name: /Ultra/i }));
+    expect(useMillStore.getState().graphics.preset).toBe('ultra');
+    expect(useMillStore.getState().graphics.shadowMapSize).toBe(2048);
+
+    // Toggle HDR Off -> switches preset to custom
+    fireEvent.click(screen.getByRole('switch', { name: /HDR Tone Mapping/i }));
+    expect(useMillStore.getState().graphics.preset).toBe('custom');
+    expect(useMillStore.getState().graphics.hdr).toBe(false);
+
+    // Start Guided Demo Tour via hotkey T, advance 1 step, and stop
+    fireEvent.keyDown(window, { key: 't' });
+    expect(await screen.findByText(/1\/8 · Overview Pabrik/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Babak demo berikutnya/i }));
+    expect(await screen.findByText(/2\/8 · Zona 1/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Hentikan tur demo/i }));
+    expect(useMillStore.getState().demoTourActive).toBe(false);
   });
 });

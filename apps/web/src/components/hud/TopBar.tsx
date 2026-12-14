@@ -1,5 +1,17 @@
 import { useRef } from 'react';
-import { AlertTriangle, Camera, Moon, Pause, Play, RotateCcw, ScanEye, Sun } from 'lucide-react';
+import {
+  AlertTriangle,
+  Camera,
+  Moon,
+  Pause,
+  Play,
+  RotateCcw,
+  ScanEye,
+  Sliders,
+  Sun,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { CPO_TANK_IDS } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import { formatFixed, formatTons } from '../../utils/format';
@@ -12,6 +24,8 @@ export function TopBar() {
   const anomaliesTotal = useMillStore((state) => state.anomaliesTotal);
   const anomaliesPanelOpen = useMillStore((state) => state.anomaliesPanelOpen);
   const visionPipOpen = useMillStore((state) => state.visionPipOpen);
+  const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
+  const audioEnabled = useMillStore((state) => state.audioEnabled);
   const xrayTankIds = useMillStore((state) => state.xrayTankIds);
 
   const togglePause = useMillStore((state) => state.togglePause);
@@ -19,6 +33,8 @@ export function TopBar() {
   const toggleAnomaliesPanel = useMillStore((state) => state.toggleAnomaliesPanel);
   const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
   const toggleChaosPanel = useMillStore((state) => state.toggleChaosPanel);
+  const toggleGraphicsPanel = useMillStore((state) => state.toggleGraphicsPanel);
+  const toggleAudioEnabled = useMillStore((state) => state.toggleAudioEnabled);
   const setAllTanksXray = useMillStore((state) => state.setAllTanksXray);
   const selectView = useMillStore((state) => state.selectView);
   const resetOverview = useMillStore((state) => state.resetOverview);
@@ -288,6 +304,40 @@ export function TopBar() {
                 <span>Jeda</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleAudioEnabled}
+            aria-pressed={audioEnabled}
+            aria-label={audioEnabled ? 'Matikan audio industri' : 'Aktifkan audio industri'}
+            title={audioEnabled ? 'Audio Industri: Aktif' : 'Audio Industri: Senyap'}
+            className={`inline-flex h-11 w-11 items-center justify-center rounded border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              audioEnabled
+                ? 'border-[#2BB673] bg-[#2BB673]/15 text-[#2BB673]'
+                : 'border-[#243040] bg-[#18212C] text-[#94A3B8] hover:border-[#3A4D66] hover:text-[#EDF2F7]'
+            }`}
+          >
+            {audioEnabled ? (
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleGraphicsPanel}
+            aria-pressed={graphicsPanelOpen}
+            aria-label="Buka pengaturan grafis 3D"
+            title="Pengaturan Grafis 3D (tombol Q)"
+            className={`inline-flex h-11 w-11 items-center justify-center rounded border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              graphicsPanelOpen
+                ? 'border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
+                : 'border-[#243040] bg-[#18212C] text-[#94A3B8] hover:border-[#3A4D66] hover:text-[#EDF2F7]'
+            }`}
+          >
+            <Sliders className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <button

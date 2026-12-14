@@ -3,6 +3,9 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AnomaliesDrawer } from './components/hud/AnomaliesDrawer';
 import { AssetInspector } from './components/hud/AssetInspector';
 import { ChaosPanel } from './components/hud/ChaosPanel';
+import { CriticalAlertToast } from './components/hud/CriticalAlertToast';
+import { DemoTourBanner } from './components/hud/DemoTourBanner';
+import { GraphicsSettingsPanel } from './components/hud/GraphicsSettingsPanel';
 import { PerformanceHud } from './components/hud/PerformanceHud';
 import {
   EmptySelectionHint,
@@ -151,6 +154,20 @@ export function App() {
         return;
       }
 
+      if (event.key === 'q' || event.key === 'Q') {
+        store.toggleGraphicsPanel();
+        return;
+      }
+
+      if (event.key === 't' || event.key === 'T') {
+        if (store.demoTourActive) {
+          store.stopDemoTour();
+        } else {
+          store.startDemoTour();
+        }
+        return;
+      }
+
       if (event.key === 'x' || event.key === 'X') {
         const selected = store.selectedAssetId ? ASSET_MAP[store.selectedAssetId] : undefined;
         if (selected?.supportsXray) {
@@ -162,7 +179,11 @@ export function App() {
       }
 
       if (event.key === 'Escape') {
-        if (store.selectedAssetId) {
+        if (store.demoTourActive) {
+          store.stopDemoTour();
+        } else if (store.graphicsPanelOpen) {
+          store.setGraphicsPanelOpen(false);
+        } else if (store.selectedAssetId) {
           store.selectAsset(null);
         } else if (store.chaosPanelOpen) {
           store.setChaosPanelOpen(false);
@@ -214,9 +235,12 @@ export function App() {
       {showLoading && <SceneLoadingOverlay />}
 
       <TopBar />
+      <CriticalAlertToast />
       <AnomaliesDrawer />
       <VisionPipPanel />
       <ChaosPanel />
+      <GraphicsSettingsPanel />
+      <DemoTourBanner />
       <EmptySelectionHint />
       <PerformanceHud />
       <AssetInspector />

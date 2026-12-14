@@ -1,4 +1,4 @@
-import { Camera, Compass, Factory, Hexagon, Layers } from 'lucide-react';
+import { Camera, Compass, Factory, Hexagon, Layers, Presentation, Sliders } from 'lucide-react';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 
@@ -8,11 +8,16 @@ export function ZoneDock() {
   const visionPipOpen = useMillStore((state) => state.visionPipOpen);
   const h3HeatmapEnabled = useMillStore((state) => state.h3HeatmapEnabled);
   const splatLayerEnabled = useMillStore((state) => state.splatLayerEnabled);
+  const demoTourActive = useMillStore((state) => state.demoTourActive);
+  const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
 
   const selectView = useMillStore((state) => state.selectView);
   const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
   const toggleH3Heatmap = useMillStore((state) => state.toggleH3Heatmap);
   const toggleSplatLayer = useMillStore((state) => state.toggleSplatLayer);
+  const startDemoTour = useMillStore((state) => state.startDemoTour);
+  const stopDemoTour = useMillStore((state) => state.stopDemoTour);
+  const toggleGraphicsPanel = useMillStore((state) => state.toggleGraphicsPanel);
 
   return (
     <nav
@@ -107,6 +112,40 @@ export function ZoneDock() {
             <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
               G
             </kbd>
+          </button>
+
+          {/* Guided Auto-Demo Tour (T) */}
+          <button
+            type="button"
+            onClick={() => (demoTourActive ? stopDemoTour() : startDemoTour())}
+            aria-pressed={demoTourActive}
+            title="Tur Demo Otomatis 8 Babak (tombol T)"
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              demoTourActive
+                ? 'border-[#E5A00D] bg-[#E5A00D]/20 text-[#E5A00D]'
+                : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
+            }`}
+          >
+            <Presentation className="h-3.5 w-3.5 text-[#E5A00D]" aria-hidden="true" />
+            <span className="whitespace-nowrap">Tur Demo</span>
+            <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
+              T
+            </kbd>
+          </button>
+
+          {/* Mobile Graphics Settings button inside scrollable dock */}
+          <button
+            type="button"
+            onClick={toggleGraphicsPanel}
+            aria-pressed={graphicsPanelOpen}
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] md:hidden ${
+              graphicsPanelOpen
+                ? 'border border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
+                : 'border border-transparent bg-[#18212C] text-[#EDF2F7]'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5 text-[#E5A00D]" aria-hidden="true" />
+            <span className="whitespace-nowrap">Grafis</span>
           </button>
 
           {/* Mobile Vision PiP trigger inside scrollable dock */}

@@ -1,9 +1,95 @@
-import { useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { useMillStore } from '../../store/useMillStore';
 import { getMillTextures } from '../../utils/proceduralTextures';
 import { InteractiveAsset } from './InteractiveAsset';
+
+const STEAM_PARTICLE_COUNT = 20;
+
+/**
+ * Instanced 20-particle billowing steam vent on Sterilizer relief chimneys (1 draw call).
+ * Intensifies automatically during Blowdown / Exhaust phases or STEAM_LEAK / PRESSURE_DROP faults.
+ */
+function SterilizerSteamPlume({
+  assetId,
+  reducedMotion,
+}: {
+  assetId: 'sterilizer_01' | 'sterilizer_02';
+  reducedMotion: boolean;
+}) {
+  const particlesEnabled = useMillStore((state) => state.graphics.particles);
+  const instRef = useRef<THREE.InstancedMesh | null>(null);
+  const dummyRef = useRef(new THREE.Object3D());
+  const geo = useMemo(() => new THREE.IcosahedronGeometry(0.36, 1), []);
+  const mat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#E6F0FA',
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      geo.dispose();
+      mat.dispose();
+    };
+  }, [geo, mat]);
+
+  useFrame(({ clock }) => {
+    const inst = instRef.current;
+    if (!inst || !particlesEnabled) {
+      return;
+    }
+    const state = useMillStore.getState();
+    const telemetry = state.tick.assets[assetId];
+    const pressure = telemetry?.pressure_bar ?? 1.5;
+    const phase = telemetry?.cycle_phase ?? '';
+    const hasLeakFault =
+      telemetry?.status === 'CRITICAL' ||
+      state.anomalies.some((a) => a.asset_id === assetId && a.anomaly_type === 'STEAM_LEAK');
+    const isBlowdown =
+      phase.includes('Blowdown') || phase.includes('Exhaust') || hasLeakFault;
+
+    inst.visible = pressure > 0.85 || hasLeakFault;
+    if (!inst.visible) {
+      return;
+    }
+
+    const speed = state.isPaused || reducedMotion ? 0.12 : isBlowdown ? 1.15 : 0.55;
+    const t = clock.getElapsedTime() * speed;
+    const maxRise = isBlowdown ? 4.6 : 2.3;
+    const spreadScale = isBlowdown ? 1.35 : 0.62;
+    const dummy = dummyRef.current;
+
+    for (let i = 0; i < STEAM_PARTICLE_COUNT; i += 1) {
+      const p = (t + i / STEAM_PARTICLE_COUNT) % 1;
+      const angle = i * 2.39996;
+      const driftR = p * spreadScale * 0.75;
+      const y = p * maxRise;
+      const s = (0.35 + p * 1.45) * (isBlowdown ? 1.25 : 0.75) * Math.sin(p * Math.PI);
+      dummy.position.set(
+        2.8 + Math.cos(angle) * driftR + p * 0.55,
+        4.95 + y,
+        Math.sin(angle) * driftR - p * 0.3,
+      );
+      dummy.scale.setScalar(Math.max(0.01, s));
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+  });
+
+  if (!particlesEnabled) {
+    return null;
+  }
+
+  return <instancedMesh ref={instRef} args={[geo, mat, STEAM_PARTICLE_COUNT]} />;
+}
 
 interface SterilizerVesselProps {
   assetId: 'sterilizer_01' | 'sterilizer_02';
@@ -14,7 +100,6 @@ interface SterilizerVesselProps {
 function SterilizerVessel({ assetId, position, reducedMotion }: SterilizerVesselProps) {
   const textures = getMillTextures();
   const pulseRingRef = useRef<THREE.MeshStandardMaterial | null>(null);
-  const steamRef = useRef<THREE.Mesh | null>(null);
 
   useFrame(({ clock }) => {
     const state = useMillStore.getState();
@@ -27,17 +112,6 @@ function SterilizerVessel({ assetId, position, reducedMotion }: SterilizerVessel
 
     if (pulseRingRef.current) {
       pulseRingRef.current.emissiveIntensity = 0.25 + normalized * 1.15 + pulse * normalized * 0.45;
-    }
-
-    // Vent subtle visible steam wisp during high-pressure hold / blowdown
-    if (steamRef.current) {
-      const p = (clock.getElapsedTime() * (reducedMotion ? 0.1 : 0.75)) % 1;
-      steamRef.current.visible = pressure > 1.2;
-      steamRef.current.position.y = 5.05 + p * 2.1;
-      const s = 0.35 + p * 0.9;
-      steamRef.current.scale.set(s, s, s);
-      const mat = steamRef.current.material as THREE.MeshStandardMaterial;
-      mat.opacity = Math.sin(p * Math.PI) * 0.34 * normalized;
     }
   });
 
@@ -112,10 +186,7 @@ function SterilizerVessel({ assetId, position, reducedMotion }: SterilizerVessel
         <cylinderGeometry args={[0.16, 0.18, 1.4, 12]} />
         <meshStandardMaterial color="#A8B8C8" roughness={0.35} metalness={0.78} />
       </mesh>
-      <mesh ref={steamRef} position={[2.8, 5.2, 0]}>
-        <sphereGeometry args={[0.45, 10, 8]} />
-        <meshStandardMaterial color="#E6F0FA" transparent opacity={0.24} depthWrite={false} />
-      </mesh>
+      <SterilizerSteamPlume assetId={assetId} reducedMotion={reducedMotion} />
 
       {/* FFB cage rail track underneath */}
       <mesh position={[0, 0.08, 0.65]}>

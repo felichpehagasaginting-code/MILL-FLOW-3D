@@ -67,12 +67,37 @@ function SimulationTicker() {
   return null;
 }
 
+function applyGraphicsToRenderer(
+  renderer: THREE.WebGLRenderer,
+  hdr: boolean,
+  bloom: boolean,
+  shadows: boolean,
+) {
+  renderer.toneMapping = hdr ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = hdr ? (bloom ? 1.12 : 1.04) : 0.96;
+  renderer.shadowMap.enabled = shadows;
+  renderer.shadowMap.needsUpdate = true;
+}
+
 export function MillScene({
   reducedMotion,
   onSceneReady,
   onContextLost,
 }: MillSceneProps) {
+  const graphics = useMillStore((state) => state.graphics);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+
+  useEffect(() => {
+    if (rendererRef.current) {
+      applyGraphicsToRenderer(
+        rendererRef.current,
+        graphics.hdr,
+        graphics.bloom,
+        graphics.shadows,
+      );
+    }
+  }, [graphics.hdr, graphics.bloom, graphics.shadows]);
 
   useEffect(() => {
     return () => {
@@ -83,8 +108,8 @@ export function MillScene({
 
   return (
     <Canvas
-      shadows
-      dpr={[1, 2]}
+      shadows={graphics.shadows}
+      dpr={graphics.highDpi ? [1, 2] : 1}
       camera={{
         position: OVERVIEW_CAMERA.position,
         fov: 42,
@@ -94,11 +119,13 @@ export function MillScene({
       gl={{
         antialias: true,
         powerPreference: 'high-performance',
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.05,
+        toneMapping: graphics.hdr ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping,
+        toneMappingExposure: graphics.hdr ? (graphics.bloom ? 1.12 : 1.04) : 0.96,
       }}
       onCreated={({ gl }) => {
         cleanupRef.current?.();
+        rendererRef.current = gl;
+        applyGraphicsToRenderer(gl, graphics.hdr, graphics.bloom, graphics.shadows);
         const el = gl.domElement;
         const handleLost = (event: Event) => {
           event.preventDefault();
@@ -106,6 +133,7 @@ export function MillScene({
         };
         el.addEventListener('webglcontextlost', handleLost, false);
         cleanupRef.current = () => {
+          rendererRef.current = null;
           el.removeEventListener('webglcontextlost', handleLost);
         };
         onSceneReady();

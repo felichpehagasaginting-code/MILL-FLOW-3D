@@ -1,6 +1,17 @@
 import { create } from 'zustand';
+import {
+  DEFAULT_GRAPHICS_SETTINGS,
+  GRAPHICS_PRESETS,
+  loadSavedGraphicsSettings,
+  saveGraphicsSettings,
+} from '../domain/graphicsPresets';
+import { DEMO_TOUR_STEPS } from '../domain/demoTour';
 import { ASSET_MAP, CPO_TANK_IDS } from '../domain/millAssets';
 import { liveClock } from '../domain/liveClock';
+import {
+  playCriticalAlarmChime,
+  setIndustrialHumEnabled,
+} from '../utils/industrialAudio';
 import {
   createInitialSimulatorState,
   stepTelemetrySimulator,
@@ -20,6 +31,8 @@ import type {
   ChaosScenario,
   ChaosTriggerType,
   ConnectionMode,
+  GraphicsPreset,
+  GraphicsSettings,
   H3SummaryBucket,
   LightingMode,
   RenderPerfStats,
@@ -63,6 +76,15 @@ interface MillStoreState {
   perfHudOpen: boolean;
   perfStats: RenderPerfStats;
 
+  // Phase 5 Wave 3: Granular Graphics Settings, Audio/Toast & Guided Demo Tour
+  graphics: GraphicsSettings;
+  graphicsPanelOpen: boolean;
+  audioEnabled: boolean;
+  activeToast: SpatialAnomaly | null;
+  demoTourActive: boolean;
+  demoTourStepIndex: number;
+  demoTourPaused: boolean;
+
   selectView: (view: CameraViewId) => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
@@ -91,6 +113,21 @@ interface MillStoreState {
   setCustomSplatCloud: (cloud: SplatCloudData | null) => void;
   togglePerfHud: () => void;
   setPerfStats: (stats: RenderPerfStats) => void;
+  toggleGraphicsPanel: () => void;
+  setGraphicsPanelOpen: (open: boolean) => void;
+  applyGraphicsPreset: (preset: Exclude<GraphicsPreset, 'custom'>) => void;
+  updateGraphicsSetting: <K extends keyof Omit<GraphicsSettings, 'preset'>>(
+    key: K,
+    value: GraphicsSettings[K],
+  ) => void;
+  resetGraphicsSettings: () => void;
+  toggleAudioEnabled: () => void;
+  dismissToast: () => void;
+  startDemoTour: () => void;
+  stopDemoTour: () => void;
+  toggleDemoTourPause: () => void;
+  setDemoTourStep: (index: number) => void;
+  nextDemoTourStep: () => void;
   triggerChaos: (scenario: ChaosTriggerType) => Promise<void>;
   resetChaos: () => Promise<void>;
   toggleTankXray: (assetId: string) => void;
@@ -220,6 +257,14 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   perfHudOpen: false,
   perfStats: { fps: 60, frameMs: 16.7, drawCalls: 0, triangles: 0 },
 
+  graphics: loadSavedGraphicsSettings(),
+  graphicsPanelOpen: false,
+  audioEnabled: false,
+  activeToast: null,
+  demoTourActive: false,
+  demoTourStepIndex: 0,
+  demoTourPaused: false,
+
   selectView: (view) =>
     set((state) => ({
       activeView: view,
@@ -312,9 +357,15 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         h3_index: alert.h3_index,
         detected_at: alert.detected_at,
       };
+      const nextAudio = state.audioEnabled;
+      const shouldToast = converted.severity >= 0.8;
+      if (shouldToast && nextAudio) {
+        playCriticalAlarmChime();
+      }
       return {
         anomalies: [converted, ...state.anomalies].slice(0, 50),
         anomaliesTotal: state.anomaliesTotal + 1,
+        activeToast: shouldToast ? converted : state.activeToast,
       };
     }),
 
@@ -414,6 +465,80 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   togglePerfHud: () => set((state) => ({ perfHudOpen: !state.perfHudOpen })),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
+
+  toggleGraphicsPanel: () =>
+    set((state) => ({
+      graphicsPanelOpen: !state.graphicsPanelOpen,
+      anomaliesPanelOpen: !state.graphicsPanelOpen ? false : state.anomaliesPanelOpen,
+      visionPipOpen: !state.graphicsPanelOpen ? false : state.visionPipOpen,
+      chaosPanelOpen: !state.graphicsPanelOpen ? false : state.chaosPanelOpen,
+    })),
+
+  setGraphicsPanelOpen: (open) => set({ graphicsPanelOpen: open }),
+
+  applyGraphicsPreset: (preset) =>
+    set(() => {
+      const next: GraphicsSettings = { ...GRAPHICS_PRESETS[preset] };
+      saveGraphicsSettings(next);
+      return { graphics: next };
+    }),
+
+  updateGraphicsSetting: (key, value) =>
+    set((state) => {
+      const next: GraphicsSettings = {
+        ...state.graphics,
+        preset: 'custom',
+        [key]: value,
+      };
+      saveGraphicsSettings(next);
+      return { graphics: next };
+    }),
+
+  resetGraphicsSettings: () =>
+    set(() => {
+      const next = { ...DEFAULT_GRAPHICS_SETTINGS };
+      saveGraphicsSettings(next);
+      return { graphics: next };
+    }),
+
+  toggleAudioEnabled: () =>
+    set((state) => {
+      const next = !state.audioEnabled;
+      setIndustrialHumEnabled(next);
+      return { audioEnabled: next };
+    }),
+
+  dismissToast: () => set({ activeToast: null }),
+
+  startDemoTour: () =>
+    set({
+      demoTourActive: true,
+      demoTourStepIndex: 0,
+      demoTourPaused: false,
+      graphicsPanelOpen: false,
+    }),
+
+  stopDemoTour: () =>
+    set({
+      demoTourActive: false,
+      demoTourPaused: false,
+    }),
+
+  toggleDemoTourPause: () =>
+    set((state) => ({ demoTourPaused: !state.demoTourPaused })),
+
+  setDemoTourStep: (index) =>
+    set({
+      demoTourStepIndex: Math.max(0, Math.min(DEMO_TOUR_STEPS.length - 1, index)),
+    }),
+
+  nextDemoTourStep: () =>
+    set((state) => {
+      if (state.demoTourStepIndex + 1 >= DEMO_TOUR_STEPS.length) {
+        return { demoTourActive: false, demoTourPaused: false, demoTourStepIndex: 0 };
+      }
+      return { demoTourStepIndex: state.demoTourStepIndex + 1 };
+    }),
 
   triggerChaos: async (scenario) => {
     const scenariosToActivate: ChaosScenario[] =

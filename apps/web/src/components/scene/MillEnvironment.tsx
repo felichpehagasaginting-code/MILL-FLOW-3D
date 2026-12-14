@@ -139,48 +139,63 @@ function InstancedPalmTrees() {
   );
 }
 
-/** Gentle rising steam plumes above the main Boiler Chimney for real-life mill atmosphere. */
+/** Gentle rising steam plumes above the main Boiler Chimney in 1 InstancedMesh draw call. */
 function BoilerSteamPlume({ reducedMotion }: { reducedMotion: boolean }) {
-  const puffRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const particlesEnabled = useMillStore((state) => state.graphics.particles);
   const isNight = useMillStore((state) => state.lightingMode === 'night');
+  const instRef = useRef<THREE.InstancedMesh | null>(null);
+  const dummyRef = useRef(new THREE.Object3D());
+  const geo = useMemo(() => new THREE.SphereGeometry(0.68, 10, 8), []);
+  const mat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: isNight ? '#C8D8E8' : '#F4F7FA',
+        transparent: true,
+        opacity: isNight ? 0.2 : 0.32,
+        depthWrite: false,
+      }),
+    [isNight],
+  );
+
+  useEffect(() => {
+    return () => {
+      geo.dispose();
+    };
+  }, [geo]);
+
+  useEffect(() => {
+    return () => {
+      mat.dispose();
+    };
+  }, [mat]);
 
   useFrame(({ clock }) => {
+    const inst = instRef.current;
+    if (!inst || !particlesEnabled) {
+      return;
+    }
     const state = useMillStore.getState();
     const speed = state.isPaused || reducedMotion ? 0.04 : 0.24;
     const t = clock.getElapsedTime() * speed;
+    const dummy = dummyRef.current;
     for (let i = 0; i < 6; i += 1) {
-      const m = puffRefs.current[i];
-      if (!m) {
-        continue;
-      }
       const p = (t + i / 6) % 1;
-      m.position.set(p * 3.8, p * 7.5, -p * 1.4);
-      const s = 0.55 + p * 1.9;
-      m.scale.set(s, s * 0.78, s);
-      const mat = m.material as THREE.MeshStandardMaterial;
-      mat.opacity = Math.sin(p * Math.PI) * (isNight ? 0.22 : 0.36);
+      dummy.position.set(p * 3.8, p * 7.5, -p * 1.4);
+      const s = (0.55 + p * 1.9) * Math.max(0.12, Math.sin(p * Math.PI));
+      dummy.scale.set(s, s * 0.78, s);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
     }
+    inst.instanceMatrix.needsUpdate = true;
   });
+
+  if (!particlesEnabled) {
+    return null;
+  }
 
   return (
     <group position={[-21.4, 15.2, -13.3]}>
-      {Array.from({ length: 6 }).map((_, i) => (
-        <mesh
-          key={i}
-          ref={(el) => {
-            puffRefs.current[i] = el;
-          }}
-        >
-          <sphereGeometry args={[0.68, 12, 10]} />
-          <meshStandardMaterial
-            color={isNight ? '#C8D8E8' : '#F4F7FA'}
-            transparent
-            opacity={0.25}
-            depthWrite={false}
-            roughness={1}
-          />
-        </mesh>
-      ))}
+      <instancedMesh ref={instRef} args={[geo, mat, 6]} />
     </group>
   );
 }

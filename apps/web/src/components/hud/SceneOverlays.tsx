@@ -95,9 +95,18 @@ export function EmptySelectionHint() {
   const anomaliesPanelOpen = useMillStore((state) => state.anomaliesPanelOpen);
   const visionPipOpen = useMillStore((state) => state.visionPipOpen);
   const chaosPanelOpen = useMillStore((state) => state.chaosPanelOpen);
+  const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
+  const demoTourActive = useMillStore((state) => state.demoTourActive);
   const selectAsset = useMillStore((state) => state.selectAsset);
 
-  if (selectedAssetId || anomaliesPanelOpen || visionPipOpen || chaosPanelOpen) {
+  if (
+    selectedAssetId ||
+    anomaliesPanelOpen ||
+    visionPipOpen ||
+    chaosPanelOpen ||
+    graphicsPanelOpen ||
+    demoTourActive
+  ) {
     return null;
   }
 

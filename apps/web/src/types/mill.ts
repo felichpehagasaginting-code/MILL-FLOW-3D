@@ -24,6 +24,22 @@ export interface RenderPerfStats {
   triangles: number;
 }
 
+export type GraphicsPreset = 'smooth' | 'medium' | 'high' | 'ultra' | 'custom';
+
+export type ShadowMapResolution = 512 | 1024 | 2048;
+
+export interface GraphicsSettings {
+  preset: GraphicsPreset;
+  hdr: boolean;
+  bloom: boolean;
+  shadows: boolean;
+  shadowMapSize: ShadowMapResolution;
+  particles: boolean;
+  highDpi: boolean;
+  environmentReflections: boolean;
+  maxQueuedTrucks: 1 | 2 | 3;
+}
+
 export interface SpatialAnomaly {
   id: number;
   asset_id: string;

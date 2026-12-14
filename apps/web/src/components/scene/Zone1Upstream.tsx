@@ -122,7 +122,8 @@ function AnimatedFfbTruck({
   const wheelRefs = useRef<(THREE.Group | null)[]>([]);
   const brakeMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const beaconMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
-  const fallingRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const fallingInstRef = useRef<THREE.InstancedMesh | null>(null);
+  const tempObjRef = useRef(new THREE.Object3D());
 
   const wheelAngleRef = useRef(0);
 
@@ -209,29 +210,34 @@ function AnimatedFfbTruck({
       beaconMatRef.current.emissiveIntensity = active ? 0.6 + pulse * 2.2 : 0.08;
     }
 
-    // Animate falling 3D TBS fruit bunches pouring from rear tailgate into Loading Ramp hopper
-    const isPouring = frame.phase === 'DUMPING' && frame.dumpProgress > 0.02 && frame.dumpProgress < 0.98;
-    for (let i = 0; i < FALLING_BUNCH_COUNT; i += 1) {
-      const mesh = fallingRefs.current[i];
-      if (!mesh) {
-        continue;
+    // Animate falling 3D TBS fruit bunches pouring from rear tailgate in 1 InstancedMesh draw call
+    const inst = fallingInstRef.current;
+    if (inst) {
+      const isPouring =
+        state.graphics.particles &&
+        frame.phase === 'DUMPING' &&
+        frame.dumpProgress > 0.02 &&
+        frame.dumpProgress < 0.98;
+      inst.visible = isPouring;
+      if (isPouring) {
+        const dummy = tempObjRef.current;
+        for (let i = 0; i < FALLING_BUNCH_COUNT; i += 1) {
+          const phaseOffset = i / FALLING_BUNCH_COUNT;
+          const u = (clock.getElapsedTime() * 1.45 + phaseOffset) % 1;
+          const spreadZ = (((i * 37) % 11) / 10 - 0.5) * 1.55;
+          const vx = -2.8 - (i % 3) * 0.45;
+          dummy.position.set(
+            -3.05 + vx * u,
+            1.45 + u * 0.25 - 2.65 * u * u,
+            spreadZ * (0.65 + u * 0.55),
+          );
+          dummy.rotation.set(u * 5 + i, u * 4, u * 3);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          inst.setMatrixAt(i, dummy.matrix);
+        }
+        inst.instanceMatrix.needsUpdate = true;
       }
-      if (!isPouring) {
-        mesh.visible = false;
-        continue;
-      }
-      const phaseOffset = i / FALLING_BUNCH_COUNT;
-      const u = (clock.getElapsedTime() * 1.45 + phaseOffset) % 1;
-      // Local truck rear tailgate lip is at x = -3.15; bunches cascade out (-X in truck local = +X world into ramp!)
-      const spreadZ = (((i * 37) % 11) / 10 - 0.5) * 1.55;
-      const vx = -2.8 - (i % 3) * 0.45;
-      mesh.visible = true;
-      mesh.position.set(
-        -3.05 + vx * u,
-        1.45 + u * 0.25 - 2.65 * u * u,
-        spreadZ * (0.65 + u * 0.55),
-      );
-      mesh.rotation.set(u * 5 + i, u * 4, u * 3);
     }
   });
 
@@ -373,19 +379,12 @@ function AnimatedFfbTruck({
         </mesh>
       </group>
 
-      {/* Falling 3D TBS bunches pouring out during DUMPING phase */}
-      {Array.from({ length: FALLING_BUNCH_COUNT }).map((_, i) => (
-        <mesh
-          key={i}
-          ref={(el) => {
-            fallingRefs.current[i] = el;
-          }}
-          geometry={bunchGeo}
-          material={bunchMat}
-          visible={false}
-          castShadow
-        />
-      ))}
+      {/* Falling 3D TBS bunches pouring out during DUMPING phase (1 draw call via InstancedMesh) */}
+      <instancedMesh
+        ref={fallingInstRef}
+        args={[bunchGeo, bunchMat, FALLING_BUNCH_COUNT]}
+        visible={false}
+      />
 
       {/* Rotating rubber tires + steel rims */}
       {wheelPositions.map((wx, idx) => (
@@ -415,71 +414,116 @@ function AnimatedFfbTruck({
   );
 }
 
-/** Static second FFB haul truck queued on the west entry road waiting for its turn on Weighbridge #1. */
-function QueuedWaitingTruck({ isNight }: { isNight: boolean }) {
+const QUEUE_TRUCK_X = [-52, -61.5, -71] as const;
+const QUEUE_CAB_COLORS = ['#CBD5E1', '#F59E0B', '#60A5FA'] as const;
+
+/**
+ * Dynamic multi-truck queue on the west entry road reacting to `weighbridge_01.queue_trucks`
+ * and `graphics.maxQueuedTrucks`, with all queued tires instanced into 1 draw call.
+ */
+function QueuedFfbTrucks({ isNight }: { isNight: boolean }) {
+  const queueTrucks = useMillStore(
+    (state) => state.tick.assets.weighbridge_01?.queue_trucks ?? 2,
+  );
+  const maxQueued = useMillStore((state) => state.graphics.maxQueuedTrucks);
+  const shadows = useMillStore((state) => state.graphics.shadows);
   const textures = getMillTextures();
+
+  const visibleCount = Math.max(1, Math.min(maxQueued, queueTrucks));
+  const tireInstRef = useRef<THREE.InstancedMesh | null>(null);
+  const tireGeo = useMemo(() => new THREE.CylinderGeometry(0.4, 0.4, 0.28, 12), []);
+  const tireMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#151A21', roughness: 0.92 }), []);
+
+  useEffect(() => {
+    return () => {
+      tireGeo.dispose();
+      tireMat.dispose();
+    };
+  }, [tireGeo, tireMat]);
+
+  useEffect(() => {
+    const inst = tireInstRef.current;
+    if (!inst) {
+      return;
+    }
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+    for (let t = 0; t < visibleCount; t += 1) {
+      const tx = QUEUE_TRUCK_X[t] ?? -52;
+      for (const wx of [-2.1, -1.0, 2.0]) {
+        for (const wz of [-1.0, 1.0]) {
+          dummy.position.set(tx + wx, 0.5, 13.8 + wz);
+          dummy.rotation.set(Math.PI / 2, 0, 0);
+          dummy.updateMatrix();
+          inst.setMatrixAt(idx, dummy.matrix);
+          idx += 1;
+        }
+      }
+    }
+    inst.count = idx;
+    inst.instanceMatrix.needsUpdate = true;
+  }, [visibleCount]);
+
   return (
-    <group name="queued_ffb_truck" position={[-52, 0.1, 13.8]}>
-      <mesh position={[0, 0.62, 0]} castShadow>
-        <boxGeometry args={[6.1, 0.3, 1.9]} />
-        <meshStandardMaterial color="#1E293B" roughness={0.68} metalness={0.55} />
-      </mesh>
-      <mesh position={[2.2, 1.56, 0]} castShadow>
-        <boxGeometry args={[1.65, 1.5, 2.0]} />
-        <meshStandardMaterial color="#CBD5E1" roughness={0.45} metalness={0.3} />
-      </mesh>
-      <mesh position={[3.04, 1.72, 0]}>
-        <boxGeometry args={[0.04, 0.62, 1.7]} />
-        <meshStandardMaterial color="#0F172A" roughness={0.2} metalness={0.85} />
-      </mesh>
-      <mesh position={[-1.0, 1.48, 0]} castShadow>
-        <boxGeometry args={[4.1, 1.32, 2.1]} />
-        <meshStandardMaterial
-          map={textures.corrugatedMap}
-          color="#475569"
-          roughness={0.55}
-          metalness={0.5}
-        />
-      </mesh>
-      <mesh position={[-1.0, 2.22, 0]} castShadow>
-        <boxGeometry args={[3.75, 0.55, 1.85]} />
-        <meshStandardMaterial
-          map={textures.tbsFruitMap}
-          bumpMap={textures.tbsFruitBump}
-          bumpScale={0.1}
-          roughness={0.9}
-        />
-      </mesh>
-      {[-0.68, 0.68].map((hz) => (
-        <mesh key={hz} position={[3.06, 1.12, hz]}>
-          <boxGeometry args={[0.08, 0.16, 0.24]} />
-          <meshStandardMaterial
-            color={isNight ? '#FFF8DB' : '#CBD5E1'}
-            emissive={isNight ? '#FFE6A0' : '#000000'}
-            emissiveIntensity={isNight ? 2.4 : 0}
-          />
-        </mesh>
-      ))}
-      {[-2.1, -1.0, 2.0].map((wx) => (
-        <group key={wx} position={[wx, 0.4, 0]}>
-          <mesh position={[0, 0, 1.0]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.4, 0.4, 0.28, 16]} />
-            <meshStandardMaterial color="#151A21" roughness={0.92} />
+    <group name="queued_ffb_trucks">
+      {QUEUE_TRUCK_X.slice(0, visibleCount).map((tx, idx) => (
+        <group key={tx} position={[tx, 0.1, 13.8]}>
+          <mesh position={[0, 0.62, 0]} castShadow={shadows}>
+            <boxGeometry args={[6.1, 0.3, 1.9]} />
+            <meshStandardMaterial color="#1E293B" roughness={0.68} metalness={0.55} />
           </mesh>
-          <mesh position={[0, 0, -1.0]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.4, 0.4, 0.28, 16]} />
-            <meshStandardMaterial color="#151A21" roughness={0.92} />
+          <mesh position={[2.2, 1.56, 0]} castShadow={shadows}>
+            <boxGeometry args={[1.65, 1.5, 2.0]} />
+            <meshStandardMaterial
+              color={QUEUE_CAB_COLORS[idx] ?? '#CBD5E1'}
+              roughness={0.45}
+              metalness={0.3}
+            />
           </mesh>
+          <mesh position={[3.04, 1.72, 0]}>
+            <boxGeometry args={[0.04, 0.62, 1.7]} />
+            <meshStandardMaterial color="#0F172A" roughness={0.2} metalness={0.85} />
+          </mesh>
+          <mesh position={[-1.0, 1.48, 0]} castShadow={shadows}>
+            <boxGeometry args={[4.1, 1.32, 2.1]} />
+            <meshStandardMaterial
+              map={textures.corrugatedMap}
+              color="#475569"
+              roughness={0.55}
+              metalness={0.5}
+            />
+          </mesh>
+          <mesh position={[-1.0, 2.22, 0]}>
+            <boxGeometry args={[3.75, 0.55, 1.85]} />
+            <meshStandardMaterial
+              map={textures.tbsFruitMap}
+              bumpMap={textures.tbsFruitBump}
+              bumpScale={0.1}
+              roughness={0.9}
+            />
+          </mesh>
+          {[-0.68, 0.68].map((hz) => (
+            <mesh key={hz} position={[3.06, 1.12, hz]}>
+              <boxGeometry args={[0.08, 0.16, 0.24]} />
+              <meshStandardMaterial
+                color={isNight ? '#FFF8DB' : '#CBD5E1'}
+                emissive={isNight ? '#FFE6A0' : '#000000'}
+                emissiveIntensity={isNight ? 2.4 : 0}
+              />
+            </mesh>
+          ))}
         </group>
       ))}
+      <instancedMesh ref={tireInstRef} args={[tireGeo, tireMat, QUEUE_TRUCK_X.length * 6]} />
     </group>
   );
 }
 
-/** TBS fruit bunches riding continuously up the inclined scraper conveyor from Loading Ramp to Zone 2. */
+/** TBS fruit bunches riding continuously up the inclined scraper conveyor in 1 InstancedMesh draw call. */
 function ConveyorTbsStream({ reducedMotion }: { reducedMotion: boolean }) {
   const textures = getMillTextures();
-  const itemRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const instRef = useRef<THREE.InstancedMesh | null>(null);
+  const dummyRef = useRef(new THREE.Object3D());
   const geo = useMemo(() => new THREE.DodecahedronGeometry(0.3, 0), []);
   const mat = useMemo(
     () =>
@@ -500,35 +544,30 @@ function ConveyorTbsStream({ reducedMotion }: { reducedMotion: boolean }) {
   }, [geo, mat]);
 
   useFrame(({ clock }) => {
+    const inst = instRef.current;
+    if (!inst) {
+      return;
+    }
     const state = useMillStore.getState();
     const speed = state.isPaused || reducedMotion ? 0 : 0.26;
     const t = clock.getElapsedTime() * speed;
+    const dummy = dummyRef.current;
     for (let i = 0; i < CONVEYOR_BUNCH_COUNT; i += 1) {
-      const m = itemRefs.current[i];
-      if (!m) {
-        continue;
-      }
       const p = (t + i / CONVEYOR_BUNCH_COUNT) % 1;
       const localX = -3.4 + p * 6.8;
       const localY = 0.26 + localX * 0.14;
       const offsetZ = ((i % 2) * 2 - 1) * 0.24;
-      m.position.set(localX, localY, offsetZ);
+      dummy.position.set(localX, localY, offsetZ);
+      dummy.rotation.set(i * 0.5, i * 0.8, 0);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
     }
+    inst.instanceMatrix.needsUpdate = true;
   });
 
   return (
     <group position={[6.5, 2.38, 0]}>
-      {Array.from({ length: CONVEYOR_BUNCH_COUNT }).map((_, i) => (
-        <mesh
-          key={i}
-          ref={(el) => {
-            itemRefs.current[i] = el;
-          }}
-          geometry={geo}
-          material={mat}
-          castShadow
-        />
-      ))}
+      <instancedMesh ref={instRef} args={[geo, mat, CONVEYOR_BUNCH_COUNT]} />
     </group>
   );
 }
@@ -655,8 +694,8 @@ export function Zone1Upstream({ reducedMotion }: { reducedMotion: boolean }) {
       {/* Moving Real-Life FFB Delivery Truck (Weigh -> Dump TBS -> Depart Loop) */}
       <AnimatedFfbTruck isNight={isNight} reducedMotion={reducedMotion} />
 
-      {/* Second Queued FFB Truck waiting at the west entrance lane */}
-      <QueuedWaitingTruck isNight={isNight} />
+      {/* Dynamic Multi-Truck Queue waiting at the west entrance lane */}
+      <QueuedFfbTrucks isNight={isNight} />
 
       {/* Loading Ramp Station (12-bay inclined steel hopper + unloading dock + live scraper conveyor) */}
       <InteractiveAsset
