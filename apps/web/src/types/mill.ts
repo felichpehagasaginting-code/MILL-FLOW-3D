@@ -76,6 +76,22 @@ export interface AnomalyAlertMessage {
   detected_at: string;
 }
 
+export interface AnomalyResolvedMessage {
+  type: 'ANOMALY_RESOLVED';
+  ids: number[];
+  resolved_at: string;
+}
+
+export interface ChaosStateMessage {
+  type: 'CHAOS_STATE';
+  active_scenarios: ChaosScenario[];
+}
+
+export interface TankOverridesStateMessage {
+  type: 'TANK_OVERRIDES_STATE';
+  overrides: Record<string, TankOverride>;
+}
+
 export type TruckCyclePhase =
   | 'APPROACHING'
   | 'WEIGHING'

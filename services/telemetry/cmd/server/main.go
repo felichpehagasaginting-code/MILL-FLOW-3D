@@ -53,6 +53,7 @@ func main() {
 		Simulator:      sim,
 		Hub:            hub,
 		AllowedOrigins: allowedOriginSet,
+		APIKey:         strings.TrimSpace(os.Getenv("MILLFLOW_API_KEY")),
 	}
 
 	httpServer := &http.Server{

@@ -10,6 +10,7 @@ import { evaluateTruckCycle } from '../domain/truckCycle';
 import {
   clearRemoteTankOverride,
   resetRemoteChaos,
+  resolveSpatialAnomaly,
   syncRemoteTankOverride,
   triggerRemoteChaos,
 } from '../services/telemetryClient';
@@ -75,6 +76,10 @@ interface MillStoreState {
     h3Summary?: H3SummaryBucket[],
   ) => void;
   pushAnomalyAlert: (alert: AnomalyAlertMessage) => void;
+  removeResolvedAnomalies: (ids: number[]) => void;
+  resolveAnomaly: (id: number) => Promise<void>;
+  applyRemoteChaosState: (scenarios: ChaosScenario[]) => void;
+  applyRemoteTankOverrides: (overrides: Record<string, TankOverride>) => void;
   toggleAnomaliesPanel: () => void;
   setAnomaliesPanelOpen: (open: boolean) => void;
   toggleVisionPip: () => void;
@@ -313,6 +318,44 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       };
     }),
 
+  removeResolvedAnomalies: (ids) =>
+    set((state) => {
+      if (ids.length === 0) {
+        return state;
+      }
+      const idSet = new Set(ids);
+      const remaining = state.anomalies.filter((item) => !idSet.has(item.id));
+      const removedCount = state.anomalies.length - remaining.length;
+      return {
+        anomalies: remaining,
+        anomaliesTotal: Math.max(0, state.anomaliesTotal - removedCount),
+      };
+    }),
+
+  resolveAnomaly: async (id) => {
+    get().removeResolvedAnomalies([id]);
+    if (get().connectionMode === 'live') {
+      try {
+        await resolveSpatialAnomaly(id);
+      } catch {
+        // Optimistically resolved locally; next drawer refresh reconciles with backend
+      }
+    }
+  },
+
+  applyRemoteChaosState: (scenarios) =>
+    set((state) => {
+      const nextXray = scenarios.includes('TANK_OVERHEAT')
+        ? { ...state.xrayTankIds, cpo_tank_02: true }
+        : state.xrayTankIds;
+      return {
+        activeChaos: scenarios,
+        xrayTankIds: nextXray,
+      };
+    }),
+
+  applyRemoteTankOverrides: (overrides) => set({ tankOverrides: overrides }),
+
   toggleAnomaliesPanel: () =>
     set((state) => {
       const nextOpen = !state.anomaliesPanelOpen;
@@ -423,15 +466,24 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         Date.now(),
         [],
       );
+      const remainingAnomalies = state.anomalies.filter(
+        (item) => !item.message.startsWith('CHAOS:'),
+      );
+      const removed = state.anomalies.length - remainingAnomalies.length;
       return {
         activeChaos: [],
+        anomalies: remainingAnomalies,
+        anomaliesTotal: Math.max(0, state.anomaliesTotal - removed),
         tick: state.connectionMode === 'live' ? state.tick : tick,
       };
     });
 
     if (get().connectionMode === 'live') {
       try {
-        await resetRemoteChaos();
+        const res = await resetRemoteChaos();
+        if (res.resolved_ids && res.resolved_ids.length > 0) {
+          get().removeResolvedAnomalies(res.resolved_ids);
+        }
       } catch {
         // Ignore transient disconnect on reset
       }

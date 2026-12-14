@@ -9,7 +9,8 @@ import (
 )
 
 var (
-	ErrAssetNotFound = errors.New("asset_id tidak ditemukan")
+	ErrAssetNotFound   = errors.New("asset_id tidak ditemukan")
+	ErrAnomalyNotFound = errors.New("anomali tidak ditemukan")
 )
 
 type Repository interface {
@@ -19,6 +20,8 @@ type Repository interface {
 	QueryAnomalies(ctx context.Context, filter model.SpatialAnomalyFilter) (model.SpatialAnomalyPage, error)
 	SummarizeH3(ctx context.Context, zone string, minSeverity float64) ([]model.H3SummaryBucket, error)
 	CreateAnomaly(ctx context.Context, input model.CreateAnomalyInput) (model.SpatialAnomaly, error)
+	ResolveAnomaly(ctx context.Context, id int64) (model.SpatialAnomaly, error)
+	ResolveAnomaliesByPrefix(ctx context.Context, messagePrefix string) ([]int64, error)
 	Close()
 }
 

@@ -136,6 +136,26 @@ func (s *Simulator) ClearTankOverride(assetID string) bool {
 	return true
 }
 
+func (s *Simulator) TankOverrides() map[string]model.TankOverride {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := make(map[string]model.TankOverride, len(s.tankOverrides))
+	for k, v := range s.tankOverrides {
+		copied := model.TankOverride{}
+		if v.LevelPct != nil {
+			lv := *v.LevelPct
+			copied.LevelPct = &lv
+		}
+		if v.TempC != nil {
+			tc := *v.TempC
+			copied.TempC = &tc
+		}
+		out[k] = copied
+	}
+	return out
+}
+
 func (s *Simulator) TriggerChaos(scenario string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, MapPin, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, MapPin, RefreshCw, X } from 'lucide-react';
 import { MILL_ZONES, ZONE_MAP } from '../../domain/millAssets';
 import { fetchH3Summary, fetchSpatialAnomalies } from '../../services/telemetryClient';
 import { useMillStore } from '../../store/useMillStore';
@@ -29,6 +29,7 @@ export function AnomaliesDrawer() {
   const h3Summary = useMillStore((state) => state.h3Summary);
   const setAnomaliesPanelOpen = useMillStore((state) => state.setAnomaliesPanelOpen);
   const setSpatialAnomalies = useMillStore((state) => state.setSpatialAnomalies);
+  const resolveAnomaly = useMillStore((state) => state.resolveAnomaly);
   const selectAsset = useMillStore((state) => state.selectAsset);
 
   const [zoneFilter, setZoneFilter] = useState<ZoneId | ''>('');
@@ -221,35 +222,52 @@ export function AnomaliesDrawer() {
             const isCritical = item.severity >= 0.7;
             const zoneInfo = ZONE_MAP[item.zone];
             return (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onClick={() => selectAsset(item.asset_id)}
-                className="w-full rounded border border-[#243040] bg-[#0B0F14] p-3 text-left transition-colors hover:border-[#E5A00D] focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
+                className="rounded border border-[#243040] bg-[#0B0F14] p-3 transition-colors hover:border-[#3A4D66]"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-semibold text-[#EDF2F7]">
-                    {item.asset_name}
+                <button
+                  type="button"
+                  onClick={() => selectAsset(item.asset_id)}
+                  className="w-full text-left focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-[#EDF2F7]">
+                      {item.asset_name}
+                    </span>
+                    <span
+                      className={`font-mono-num shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                        isCritical
+                          ? 'border-[#E5484D]/50 bg-[#E5484D]/15 text-[#E5484D]'
+                          : 'border-[#E5A00D]/40 bg-[#E5A00D]/15 text-[#E5A00D]'
+                      }`}
+                    >
+                      SEV {item.severity.toFixed(2)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-snug text-[#94A3B8]">{item.message}</p>
+                </button>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#1A2431] pt-2 text-[10px] text-[#94A3B8]">
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                    <MapPin className="h-3 w-3 shrink-0 text-[#E5A00D]" aria-hidden="true" />
+                    <span className="truncate">
+                      {zoneInfo?.shortLabel ?? item.zone} · {item.anomaly_type}
+                    </span>
                   </span>
-                  <span
-                    className={`font-mono-num shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                      isCritical
-                        ? 'border-[#E5484D]/50 bg-[#E5484D]/15 text-[#E5484D]'
-                        : 'border-[#E5A00D]/40 bg-[#E5A00D]/15 text-[#E5A00D]'
-                    }`}
-                  >
-                    SEV {item.severity.toFixed(2)}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono-num">{formatRelativeTime(item.detected_at)}</span>
+                    <button
+                      type="button"
+                      onClick={() => void resolveAnomaly(item.id)}
+                      aria-label={`Selesaikan anomali ${item.anomaly_type}`}
+                      className="inline-flex h-7 items-center gap-1 rounded border border-[#2BB673]/40 bg-[#2BB673]/10 px-2 text-[10px] font-semibold text-[#2BB673] transition-colors hover:bg-[#2BB673]/20 focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
+                    >
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Selesai</span>
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs leading-snug text-[#94A3B8]">{item.message}</p>
-                <div className="mt-2 flex items-center justify-between text-[10px] text-[#94A3B8]">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3 w-3 text-[#E5A00D]" aria-hidden="true" />
-                    {zoneInfo?.shortLabel ?? item.zone} · {item.anomaly_type}
-                  </span>
-                  <span className="font-mono-num">{formatRelativeTime(item.detected_at)}</span>
-                </div>
-              </button>
+              </div>
             );
           })}
       </div>

@@ -58,6 +58,24 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       offset: 0,
     });
     vi.spyOn(telemetryClient, 'fetchH3Summary').mockResolvedValue([]);
+    vi.spyOn(telemetryClient, 'fetchChaosStatus').mockResolvedValue({ active_scenarios: [] });
+    vi.spyOn(telemetryClient, 'resolveSpatialAnomaly').mockResolvedValue({
+      id: 101,
+      asset_id: 'cpo_tank_02',
+      asset_name: 'CPO Storage Tank #2',
+      zone: 'ZONA_4_HILIR',
+      source: 'VISION_DRONE',
+      anomaly_type: 'ROOF_CORROSION_EARLY',
+      severity: 0.78,
+      message: 'Bercak korosi ringan',
+      position_3d: [39.5, 0, -0.5],
+      lat: 3.595205,
+      lon: 98.672556,
+      alt: 22,
+      h3_index: '8b652a48a01dfff',
+      detected_at: new Date().toISOString(),
+      resolved_at: new Date().toISOString(),
+    });
   });
 
   it('renders graceful WebGL unsupported error fallback when GPU context is unavailable', () => {
@@ -165,6 +183,12 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(await screen.findByText('Go Live WS')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'a' });
     expect(await screen.findByText(/Bercak korosi ringan/i)).toBeInTheDocument();
+
+    // Resolve anomaly directly from drawer
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan anomali ROOF_CORROSION_EARLY/i }));
+    await waitFor(() => {
+      expect(useMillStore.getState().anomalies).toHaveLength(0);
+    });
   });
 
   it('opens PiP Vision AI panel via V shortcut and projects scan result to 3D asset', async () => {
@@ -238,10 +262,11 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(useMillStore.getState().splatLayerEnabled).toBe(true);
     expect(useMillStore.getState().perfHudOpen).toBe(true);
 
-    // Recover all faults cleanly
+    // Recover all faults cleanly AND auto-clear CHAOS alerts
     fireEvent.click(resetAllBtn);
     await waitFor(() => {
       expect(useMillStore.getState().activeChaos).toHaveLength(0);
+      expect(useMillStore.getState().anomalies).toHaveLength(0);
       expect(useMillStore.getState().tick.assets.sterilizer_01?.status).toBe('OPTIMAL');
       expect(triggerAllBtn).not.toBeDisabled();
     });

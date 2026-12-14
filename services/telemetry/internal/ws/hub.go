@@ -79,8 +79,8 @@ func (h *Hub) BroadcastBytes(payload []byte) {
 	}
 }
 
-// ServeWS upgrades an HTTP connection to WebSocket, sends an immediate snapshot, and pumps messages.
-func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, initialPayload []byte) {
+// ServeWS upgrades an HTTP connection to WebSocket, sends immediate snapshots, and pumps messages.
+func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, initialPayloads ...[]byte) {
 	acceptOpts := &websocket.AcceptOptions{
 		OriginPatterns: h.originPatterns,
 	}
@@ -102,9 +102,12 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, initialPayload []b
 	h.addSubscriber(sub)
 	defer h.removeSubscriber(sub)
 
-	if len(initialPayload) > 0 {
+	for _, payload := range initialPayloads {
+		if len(payload) == 0 {
+			continue
+		}
 		wCtx, cancel := context.WithTimeout(ctx, writeTimeout)
-		err := conn.Write(wCtx, websocket.MessageText, initialPayload)
+		err := conn.Write(wCtx, websocket.MessageText, payload)
 		cancel()
 		if err != nil {
 			return

@@ -1,18 +1,38 @@
 import type {
   AnomalyAlertMessage,
+  AnomalyResolvedMessage,
   ChaosScenario,
+  ChaosStateMessage,
   ChaosTriggerType,
   ConnectionMode,
   H3SummaryBucket,
   SpatialAnomaly,
   SpatialAnomalyPage,
   TankOverride,
+  TankOverridesStateMessage,
   TelemetryTick,
   ZoneId,
 } from '../types/mill';
 
 const DEFAULT_WS_URL = 'ws://localhost:8080/ws/telemetry';
 const DEFAULT_API_BASE = 'http://localhost:8080/api';
+
+function getOptionalApiKey(): string {
+  const configured = import.meta.env.VITE_API_KEY;
+  return typeof configured === 'string' ? configured.trim() : '';
+}
+
+function buildWriteHeaders(includeJson = false): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const key = getOptionalApiKey();
+  if (key) {
+    headers['X-API-Key'] = key;
+  }
+  return headers;
+}
 
 export function getTelemetryWsUrl(): string {
   const configured = import.meta.env.VITE_WS_TELEMETRY_URL;
@@ -34,6 +54,9 @@ export interface TelemetryStreamHandlers {
   onStatus: (mode: ConnectionMode) => void;
   onTick: (tick: TelemetryTick) => void;
   onAlert: (alert: AnomalyAlertMessage) => void;
+  onResolved?: (event: AnomalyResolvedMessage) => void;
+  onChaosState?: (event: ChaosStateMessage) => void;
+  onTankOverridesState?: (event: TankOverridesStateMessage) => void;
 }
 
 export function connectTelemetryStream(
@@ -88,6 +111,12 @@ export function connectTelemetryStream(
           handlers.onTick(parsed as TelemetryTick);
         } else if (parsed.type === 'ANOMALY_ALERT') {
           handlers.onAlert(parsed as AnomalyAlertMessage);
+        } else if (parsed.type === 'ANOMALY_RESOLVED') {
+          handlers.onResolved?.(parsed as AnomalyResolvedMessage);
+        } else if (parsed.type === 'CHAOS_STATE') {
+          handlers.onChaosState?.(parsed as ChaosStateMessage);
+        } else if (parsed.type === 'TANK_OVERRIDES_STATE') {
+          handlers.onTankOverridesState?.(parsed as TankOverridesStateMessage);
         }
       } catch {
         // Ignore malformed frames without breaking live stream
@@ -190,19 +219,36 @@ export async function syncRemoteTankOverride(
   const url = `${getApiBaseUrl()}/tanks/${encodeURIComponent(assetId)}/override`;
   await fetchJsonWithTimeout(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildWriteHeaders(true),
     body: JSON.stringify(override),
   });
 }
 
 export async function clearRemoteTankOverride(assetId: string): Promise<void> {
   const url = `${getApiBaseUrl()}/tanks/${encodeURIComponent(assetId)}/override`;
-  await fetchJsonWithTimeout(url, { method: 'DELETE' });
+  await fetchJsonWithTimeout(url, {
+    method: 'DELETE',
+    headers: buildWriteHeaders(false),
+  });
+}
+
+export async function resolveSpatialAnomaly(id: number): Promise<SpatialAnomaly> {
+  const url = `${getApiBaseUrl()}/anomalies/${encodeURIComponent(String(id))}/resolve`;
+  return fetchJsonWithTimeout<SpatialAnomaly>(url, {
+    method: 'PATCH',
+    headers: buildWriteHeaders(false),
+  });
 }
 
 export interface ChaosApiResponse {
   active_scenarios: ChaosScenario[];
   triggered_alerts?: SpatialAnomaly[];
+  resolved_ids?: number[];
+}
+
+export async function fetchChaosStatus(): Promise<ChaosApiResponse> {
+  const url = `${getApiBaseUrl()}/chaos/status`;
+  return fetchJsonWithTimeout<ChaosApiResponse>(url);
 }
 
 export async function triggerRemoteChaos(
@@ -211,12 +257,15 @@ export async function triggerRemoteChaos(
   const url = `${getApiBaseUrl()}/chaos/trigger`;
   return fetchJsonWithTimeout<ChaosApiResponse>(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildWriteHeaders(true),
     body: JSON.stringify({ scenario }),
   });
 }
 
 export async function resetRemoteChaos(): Promise<ChaosApiResponse> {
   const url = `${getApiBaseUrl()}/chaos/reset`;
-  return fetchJsonWithTimeout<ChaosApiResponse>(url, { method: 'POST' });
+  return fetchJsonWithTimeout<ChaosApiResponse>(url, {
+    method: 'POST',
+    headers: buildWriteHeaders(false),
+  });
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ type Server struct {
 	Simulator      *simulator.Simulator
 	Hub            *ws.Hub
 	AllowedOrigins map[string]bool
+	APIKey         string
 	limiter        *ipRateLimiter
 }
 
@@ -46,6 +48,7 @@ func NewRouter(s *Server) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RealIP)
+	r.Use(securityHeadersMiddleware)
 	r.Use(s.corsMiddleware)
 
 	r.Get("/healthz", s.handleHealth)
@@ -58,8 +61,10 @@ func NewRouter(s *Server) http.Handler {
 		apiRouter.Get("/chaos/status", s.handleChaosStatus)
 
 		apiRouter.Group(func(writeRouter chi.Router) {
+			writeRouter.Use(s.apiKeyAuthMiddleware)
 			writeRouter.Use(s.rateLimitMiddleware)
 			writeRouter.Post("/anomalies", s.handleCreateAnomaly)
+			writeRouter.Patch("/anomalies/{id}/resolve", s.handleResolveAnomaly)
 			writeRouter.Post("/tanks/{assetId}/override", s.handleSetTankOverride)
 			writeRouter.Delete("/tanks/{assetId}/override", s.handleClearTankOverride)
 			writeRouter.Post("/chaos/trigger", s.handleChaosTrigger)
@@ -70,14 +75,45 @@ func NewRouter(s *Server) http.Handler {
 	return r
 }
 
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) apiKeyAuthMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		expected := strings.TrimSpace(s.APIKey)
+		if expected == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		provided := strings.TrimSpace(r.Header.Get("X-API-Key"))
+		if provided == "" {
+			auth := strings.TrimSpace(r.Header.Get("Authorization"))
+			if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+				provided = strings.TrimSpace(auth[7:])
+			}
+		}
+		if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
+			writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "API key tidak valid atau tidak disertakan pada header X-API-Key.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" && s.isOriginAllowed(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -120,8 +156,19 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleTelemetryWS(w http.ResponseWriter, r *http.Request) {
 	snap := s.Simulator.Snapshot(time.Now().UTC())
-	initialPayload, _ := json.Marshal(snap)
-	s.Hub.ServeWS(w, r, initialPayload)
+	tickPayload, _ := json.Marshal(snap)
+
+	chaosPayload, _ := json.Marshal(model.ChaosStateEvent{
+		Type:            "CHAOS_STATE",
+		ActiveScenarios: s.Simulator.ActiveChaos(),
+	})
+
+	overridePayload, _ := json.Marshal(model.TankOverridesStateEvent{
+		Type:      "TANK_OVERRIDES_STATE",
+		Overrides: s.Simulator.TankOverrides(),
+	})
+
+	s.Hub.ServeWS(w, r, tickPayload, chaosPayload, overridePayload)
 }
 
 func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
@@ -321,6 +368,37 @@ func (s *Server) handleCreateAnomaly(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, created)
 }
 
+func (s *Server) handleResolveAnomaly(w http.ResponseWriter, r *http.Request) {
+	rawID := strings.TrimSpace(chi.URLParam(r, "id"))
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_ANOMALY_ID", "ID anomali harus berupa bilangan bulat positif.")
+		return
+	}
+
+	resolved, err := s.Store.ResolveAnomaly(r.Context(), id)
+	if errors.Is(err, store.ErrAnomalyNotFound) {
+		writeError(w, http.StatusNotFound, "ANOMALY_NOT_FOUND", "Anomali dengan ID tersebut tidak ditemukan.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "STORE_ERROR", "Gagal memperbarui status resolusi anomali.")
+		return
+	}
+
+	resolvedAt := time.Now().UTC()
+	if resolved.ResolvedAt != nil {
+		resolvedAt = *resolved.ResolvedAt
+	}
+	_ = s.Hub.BroadcastJSON(model.AnomalyResolvedEvent{
+		Type:       "ANOMALY_RESOLVED",
+		IDs:        []int64{resolved.ID},
+		ResolvedAt: resolvedAt,
+	})
+
+	writeJSON(w, http.StatusOK, resolved)
+}
+
 func (s *Server) handleSetTankOverride(w http.ResponseWriter, r *http.Request) {
 	assetID := chi.URLParam(r, "assetId")
 	if !simulator.IsValidTankID(assetID) {
@@ -353,6 +431,10 @@ func (s *Server) handleSetTankOverride(w http.ResponseWriter, r *http.Request) {
 
 	s.Simulator.SetTankOverride(assetID, input)
 	snap := s.Simulator.Snapshot(time.Now().UTC())
+	_ = s.Hub.BroadcastJSON(model.TankOverridesStateEvent{
+		Type:      "TANK_OVERRIDES_STATE",
+		Overrides: s.Simulator.TankOverrides(),
+	})
 	_ = s.Hub.BroadcastJSON(snap)
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -370,6 +452,10 @@ func (s *Server) handleClearTankOverride(w http.ResponseWriter, r *http.Request)
 
 	s.Simulator.ClearTankOverride(assetID)
 	snap := s.Simulator.Snapshot(time.Now().UTC())
+	_ = s.Hub.BroadcastJSON(model.TankOverridesStateEvent{
+		Type:      "TANK_OVERRIDES_STATE",
+		Overrides: s.Simulator.TankOverrides(),
+	})
 	_ = s.Hub.BroadcastJSON(snap)
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -436,7 +522,11 @@ func (s *Server) handleChaosTrigger(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Broadcast updated physics snapshot immediately (<50ms)
+	// Broadcast chaos state & updated physics snapshot immediately (<50ms)
+	_ = s.Hub.BroadcastJSON(model.ChaosStateEvent{
+		Type:            "CHAOS_STATE",
+		ActiveScenarios: active,
+	})
 	_ = s.Hub.BroadcastJSON(s.Simulator.Snapshot(time.Now().UTC()))
 
 	writeJSON(w, http.StatusOK, model.ChaosStatusResponse{
@@ -445,11 +535,26 @@ func (s *Server) handleChaosTrigger(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleChaosReset(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleChaosReset(w http.ResponseWriter, r *http.Request) {
 	s.Simulator.ResetChaos()
+
+	resolvedIDs, _ := s.Store.ResolveAnomaliesByPrefix(r.Context(), "CHAOS:")
+	if len(resolvedIDs) > 0 {
+		_ = s.Hub.BroadcastJSON(model.AnomalyResolvedEvent{
+			Type:       "ANOMALY_RESOLVED",
+			IDs:        resolvedIDs,
+			ResolvedAt: time.Now().UTC(),
+		})
+	}
+
+	_ = s.Hub.BroadcastJSON(model.ChaosStateEvent{
+		Type:            "CHAOS_STATE",
+		ActiveScenarios: []string{},
+	})
 	_ = s.Hub.BroadcastJSON(s.Simulator.Snapshot(time.Now().UTC()))
 	writeJSON(w, http.StatusOK, model.ChaosStatusResponse{
 		ActiveScenarios: []string{},
+		ResolvedIDs:     resolvedIDs,
 	})
 }
 
@@ -502,17 +607,19 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 type ipRateLimiter struct {
-	mu      sync.Mutex
-	maxReq  int
-	window  time.Duration
-	buckets map[string][]time.Time
+	mu          sync.Mutex
+	maxReq      int
+	window      time.Duration
+	buckets     map[string][]time.Time
+	lastCleanup time.Time
 }
 
 func newIPRateLimiter(maxReq int, window time.Duration) *ipRateLimiter {
 	return &ipRateLimiter{
-		maxReq:  maxReq,
-		window:  window,
-		buckets: make(map[string][]time.Time),
+		maxReq:      maxReq,
+		window:      window,
+		buckets:     make(map[string][]time.Time),
+		lastCleanup: time.Now(),
 	}
 }
 
@@ -522,6 +629,17 @@ func (l *ipRateLimiter) allow(key string) bool {
 
 	now := time.Now()
 	cutoff := now.Add(-l.window)
+
+	// Periodically evict stale IP entries to prevent unbounded memory growth
+	if now.Sub(l.lastCleanup) >= l.window*2 || len(l.buckets) > 1024 {
+		for ip, stamps := range l.buckets {
+			if len(stamps) == 0 || !stamps[len(stamps)-1].After(cutoff) {
+				delete(l.buckets, ip)
+			}
+		}
+		l.lastCleanup = now
+	}
+
 	prev := l.buckets[key]
 	kept := prev[:0]
 	for _, ts := range prev {

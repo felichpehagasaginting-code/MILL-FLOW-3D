@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import hmac
 import os
 import time
 from typing import Annotated
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.backprojection import backproject_2d_to_3d, world_3d_to_geo
@@ -88,9 +89,13 @@ def project_detections_to_3d(
 def create_app(
     detector: VisionDetector | None = None,
     forwarder: AnomalyForwarder | None = None,
+    api_key: str | None = None,
 ) -> FastAPI:
     active_detector = detector or create_detector()
     active_forwarder: AnomalyForwarder = forwarder or GoTelemetryForwarder()
+    expected_api_key = (
+        api_key if api_key is not None else os.getenv("MILLFLOW_API_KEY", "")
+    ).strip()
 
     app = FastAPI(
         title="MILL-FLOW 3D Vision Worker",
@@ -100,8 +105,28 @@ def create_app(
         CORSMiddleware,
         allow_origins=_parse_allowed_origins(),
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-API-Key", "Authorization"],
     )
+
+    @app.middleware("http")
+    async def security_and_auth_middleware(request: Request, call_next):
+        if expected_api_key and request.method in ("POST", "PATCH", "DELETE"):
+            provided = request.headers.get("X-API-Key", "").strip()
+            if not provided:
+                auth = request.headers.get("Authorization", "").strip()
+                if auth.lower().startswith("bearer "):
+                    provided = auth[7:].strip()
+            if not hmac.compare_digest(provided, expected_api_key):
+                return Response(
+                    content='{"detail":"API key tidak valid."}',
+                    status_code=401,
+                    media_type="application/json",
+                )
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
 
     stats = {"scans": 0, "last_inference_ms": 0.0}
 

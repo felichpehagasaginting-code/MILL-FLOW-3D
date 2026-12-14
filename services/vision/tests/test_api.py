@@ -81,3 +81,21 @@ def test_upload_detect_validates_image_magic_bytes_and_runs_detection() -> None:
     assert len(dets) == 1
     assert dets[0]["label"] == "UNRIPE_TBS"
     assert dets[0]["asset_id"] == "loading_ramp_01"
+
+
+def test_optional_api_key_auth_and_security_headers() -> None:
+    client = TestClient(create_app(forwarder=StubForwarder(), api_key="vision-secret-key"))
+
+    health = client.get("/healthz")
+    assert health.status_code == 200
+    assert health.headers.get("x-content-type-options") == "nosniff"
+    assert health.headers.get("x-frame-options") == "DENY"
+
+    unauth = client.post("/api/vision/scan/cam_drone_tankfarm?scenario=normal&forward=false")
+    assert unauth.status_code == 401
+
+    auth = client.post(
+        "/api/vision/scan/cam_drone_tankfarm?scenario=normal&forward=false",
+        headers={"X-API-Key": "vision-secret-key"},
+    )
+    assert auth.status_code == 200

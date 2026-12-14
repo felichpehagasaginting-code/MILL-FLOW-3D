@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -269,6 +270,41 @@ func (m *MemoryStore) CreateAnomaly(_ context.Context, input model.CreateAnomaly
 	m.nextID++
 	m.anomalies = append(m.anomalies, created)
 	return created, nil
+}
+
+func (m *MemoryStore) ResolveAnomaly(_ context.Context, id int64) (model.SpatialAnomaly, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for i := range m.anomalies {
+		if m.anomalies[i].ID == id {
+			if m.anomalies[i].ResolvedAt == nil {
+				now := time.Now().UTC()
+				m.anomalies[i].ResolvedAt = &now
+			}
+			return m.anomalies[i], nil
+		}
+	}
+	return model.SpatialAnomaly{}, ErrAnomalyNotFound
+}
+
+func (m *MemoryStore) ResolveAnomaliesByPrefix(_ context.Context, messagePrefix string) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	now := time.Now().UTC()
+	resolvedIDs := make([]int64, 0)
+	for i := range m.anomalies {
+		if m.anomalies[i].ResolvedAt != nil {
+			continue
+		}
+		if strings.HasPrefix(m.anomalies[i].Message, messagePrefix) {
+			t := now
+			m.anomalies[i].ResolvedAt = &t
+			resolvedIDs = append(resolvedIDs, m.anomalies[i].ID)
+		}
+	}
+	return resolvedIDs, nil
 }
 
 func (m *MemoryStore) Close() {}

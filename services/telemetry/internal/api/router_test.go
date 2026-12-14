@@ -97,10 +97,18 @@ func TestSpatialQueryValidationAndCreateAnomalyBroadcastsWS(t *testing.T) {
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Drain initial TELEMETRY_TICK
+	// Drain initial handshake frames: TELEMETRY_TICK, CHAOS_STATE, TANK_OVERRIDES_STATE
 	_, initMsg, err := conn.Read(ctx)
 	if err != nil || !strings.Contains(string(initMsg), `"TELEMETRY_TICK"`) {
 		t.Fatalf("expected initial TELEMETRY_TICK, got err=%v msg=%s", err, string(initMsg))
+	}
+	_, chaosInit, err := conn.Read(ctx)
+	if err != nil || !strings.Contains(string(chaosInit), `"CHAOS_STATE"`) {
+		t.Fatalf("expected initial CHAOS_STATE, got err=%v msg=%s", err, string(chaosInit))
+	}
+	_, overrideInit, err := conn.Read(ctx)
+	if err != nil || !strings.Contains(string(overrideInit), `"TANK_OVERRIDES_STATE"`) {
+		t.Fatalf("expected initial TANK_OVERRIDES_STATE, got err=%v msg=%s", err, string(overrideInit))
 	}
 
 	// POST new anomaly with exact 2D-to-3D backprojected position_3d
@@ -223,7 +231,7 @@ func TestChaosTriggerAndResetEndpoints(t *testing.T) {
 		t.Fatalf("expected 3 scenarios and 3 alerts, got %+v", statusBody)
 	}
 
-	// Reset -> 200 with 0 active scenarios
+	// Reset -> 200 with 0 active scenarios AND 3 CHAOS alerts auto-resolved
 	resetRes, err := http.Post(ts.URL+"/api/chaos/reset", "application/json", nil)
 	if err != nil {
 		t.Fatalf("POST chaos reset failed: %v", err)
@@ -231,5 +239,91 @@ func TestChaosTriggerAndResetEndpoints(t *testing.T) {
 	defer func() { _ = resetRes.Body.Close() }()
 	if resetRes.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 OK on reset, got %d", resetRes.StatusCode)
+	}
+	var resetBody model.ChaosStatusResponse
+	if err := json.NewDecoder(resetRes.Body).Decode(&resetBody); err != nil {
+		t.Fatalf("decode reset response failed: %v", err)
+	}
+	if len(resetBody.ActiveScenarios) != 0 || len(resetBody.ResolvedIDs) != 3 {
+		t.Fatalf("expected 0 active scenarios and 3 auto-resolved CHAOS alerts, got %+v", resetBody)
+	}
+}
+
+func TestResolveAnomalyEndpoint(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	req, err := http.NewRequest(http.MethodPatch, ts.URL+"/api/anomalies/1/resolve", nil)
+	if err != nil {
+		t.Fatalf("build request failed: %v", err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PATCH resolve failed: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK resolving anomaly #1, got %d", res.StatusCode)
+	}
+	var resolved model.SpatialAnomaly
+	if err := json.NewDecoder(res.Body).Decode(&resolved); err != nil {
+		t.Fatalf("decode resolved anomaly failed: %v", err)
+	}
+	if resolved.ResolvedAt == nil {
+		t.Fatalf("expected resolved_at to be populated")
+	}
+
+	// Non-existent ID returns 404
+	missingReq, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/anomalies/99999/resolve", nil)
+	missingRes, err := http.DefaultClient.Do(missingReq)
+	if err != nil {
+		t.Fatalf("PATCH missing failed: %v", err)
+	}
+	defer func() { _ = missingRes.Body.Close() }()
+	if missingRes.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown anomaly id, got %d", missingRes.StatusCode)
+	}
+}
+
+func TestAPIKeyAuthAndSecurityHeaders(t *testing.T) {
+	srv := &Server{
+		Store:     store.NewMemoryStore(),
+		Simulator: simulator.New(),
+		Hub:       ws.NewHub([]string{"localhost:*"}),
+		APIKey:    "test-secret-millflow-key",
+	}
+	ts := httptest.NewServer(NewRouter(srv))
+	defer ts.Close()
+
+	// GET healthz succeeds without key and includes security headers
+	healthRes, err := http.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatalf("GET healthz failed: %v", err)
+	}
+	defer func() { _ = healthRes.Body.Close() }()
+	if healthRes.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("expected X-Content-Type-Options: nosniff, got %q", healthRes.Header.Get("X-Content-Type-Options"))
+	}
+
+	// Write endpoint without key -> 401
+	unauthRes, err := http.Post(ts.URL+"/api/chaos/reset", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST unauth failed: %v", err)
+	}
+	defer func() { _ = unauthRes.Body.Close() }()
+	if unauthRes.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without API key, got %d", unauthRes.StatusCode)
+	}
+
+	// Write endpoint with valid X-API-Key -> 200
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/chaos/reset", nil)
+	req.Header.Set("X-API-Key", "test-secret-millflow-key")
+	authRes, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST with X-API-Key failed: %v", err)
+	}
+	defer func() { _ = authRes.Body.Close() }()
+	if authRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 with valid X-API-Key, got %d", authRes.StatusCode)
 	}
 }

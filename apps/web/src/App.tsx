@@ -16,6 +16,7 @@ import { MillScene } from './components/scene/MillScene';
 import { ASSET_MAP, MILL_ZONES } from './domain/millAssets';
 import {
   connectTelemetryStream,
+  fetchChaosStatus,
   fetchH3Summary,
   fetchSpatialAnomalies,
 } from './services/telemetryClient';
@@ -51,10 +52,13 @@ export function App() {
       onStatus: (mode) => useMillStore.getState().setConnectionMode(mode),
       onTick: (tick) => useMillStore.getState().applyRemoteTick(tick),
       onAlert: (alert) => useMillStore.getState().pushAnomalyAlert(alert),
+      onResolved: (ev) => useMillStore.getState().removeResolvedAnomalies(ev.ids),
+      onChaosState: (ev) => useMillStore.getState().applyRemoteChaosState(ev.active_scenarios),
+      onTankOverridesState: (ev) => useMillStore.getState().applyRemoteTankOverrides(ev.overrides),
     });
   }, []);
 
-  // Hydrate initial spatial anomalies & H3 summary as soon as Go backend connects
+  // Hydrate initial spatial anomalies, H3 summary & active Chaos state when Go connects
   useEffect(() => {
     if (connectionMode !== 'live') {
       return;
@@ -63,10 +67,13 @@ export function App() {
     void Promise.all([
       fetchSpatialAnomalies({ limit: 25 }),
       fetchH3Summary(),
+      fetchChaosStatus().catch(() => ({ active_scenarios: [] })),
     ])
-      .then(([page, h3]) => {
+      .then(([page, h3, chaos]) => {
         if (!cancelled) {
-          useMillStore.getState().setSpatialAnomalies(page.items, page.total, h3);
+          const store = useMillStore.getState();
+          store.setSpatialAnomalies(page.items, page.total, h3);
+          store.applyRemoteChaosState(chaos.active_scenarios);
         }
       })
       .catch(() => {});

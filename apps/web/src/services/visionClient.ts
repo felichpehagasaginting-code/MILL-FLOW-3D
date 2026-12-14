@@ -129,5 +129,7 @@ export async function scanVisionCamera(
     tick: String(tick),
   });
   const url = `${getVisionBaseUrl()}/api/vision/scan/${encodeURIComponent(cameraId)}?${params.toString()}`;
-  return fetchVisionJson<VisionScanResult>(url, { method: 'POST' });
+  const apiKey = typeof import.meta.env.VITE_API_KEY === 'string' ? import.meta.env.VITE_API_KEY.trim() : '';
+  const headers: Record<string, string> = apiKey ? { 'X-API-Key': apiKey } : {};
+  return fetchVisionJson<VisionScanResult>(url, { method: 'POST', headers });
 }

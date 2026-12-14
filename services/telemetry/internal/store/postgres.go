@@ -165,7 +165,9 @@ func (p *PostgresStore) QueryAnomalies(ctx context.Context, filter model.Spatial
 		SELECT
 			sa.id, sa.asset_id, ma.name, ma.zone, sa.source, sa.anomaly_type,
 			sa.severity, sa.message,
-			ma.position_3d[1], ma.position_3d[2], ma.position_3d[3],
+			COALESCE(sa.position_3d[1], ma.position_3d[1]),
+			COALESCE(sa.position_3d[2], ma.position_3d[2]),
+			COALESCE(sa.position_3d[3], ma.position_3d[3]),
 			ST_Y(sa.geom), ST_X(sa.geom), COALESCE(ST_Z(sa.geom), 0),
 			sa.h3_index::text, COALESCE(sa.snapshot_url, ''),
 			sa.detected_at, sa.resolved_at
@@ -277,12 +279,18 @@ func (p *PostgresStore) CreateAnomaly(ctx context.Context, input model.CreateAno
 		alt = *input.Alt
 	}
 
+	pos3D := asset.Position3D
+	if input.Position3D != nil {
+		pos3D = *input.Position3D
+	}
+
 	const insertSQL = `
 		INSERT INTO spatial_anomalies (
-			asset_id, source, anomaly_type, severity, message, geom, h3_index, snapshot_url
+			asset_id, source, anomaly_type, severity, message, position_3d, geom, h3_index, snapshot_url
 		)
 		VALUES (
 			$1, $2, $3, $4, $5,
+			ARRAY[$10::double precision, $11::double precision, $12::double precision],
 			ST_SetSRID(ST_MakePoint($6, $7, $8), 4326),
 			h3_lat_lng_to_cell(POINT($6, $7), 11),
 			NULLIF($9, '')
@@ -295,14 +303,10 @@ func (p *PostgresStore) CreateAnomaly(ctx context.Context, input model.CreateAno
 		ctx, insertSQL,
 		input.AssetID, input.Source, input.AnomalyType, input.Severity, input.Message,
 		lon, lat, alt, input.SnapshotURL,
+		pos3D[0], pos3D[1], pos3D[2],
 	).Scan(&created.ID, &created.H3Index, &created.DetectedAt)
 	if err != nil {
 		return model.SpatialAnomaly{}, err
-	}
-
-	pos3D := asset.Position3D
-	if input.Position3D != nil {
-		pos3D = *input.Position3D
 	}
 
 	created.AssetID = asset.AssetID
@@ -318,6 +322,64 @@ func (p *PostgresStore) CreateAnomaly(ctx context.Context, input model.CreateAno
 	created.Alt = alt
 	created.SnapshotURL = input.SnapshotURL
 	return created, nil
+}
+
+func (p *PostgresStore) ResolveAnomaly(ctx context.Context, id int64) (model.SpatialAnomaly, error) {
+	const query = `
+		UPDATE spatial_anomalies sa
+		SET resolved_at = COALESCE(resolved_at, NOW())
+		FROM mill_assets ma
+		WHERE sa.id = $1 AND ma.asset_id = sa.asset_id
+		RETURNING
+			sa.id, sa.asset_id, ma.name, ma.zone, sa.source, sa.anomaly_type,
+			sa.severity, sa.message,
+			COALESCE(sa.position_3d[1], ma.position_3d[1]),
+			COALESCE(sa.position_3d[2], ma.position_3d[2]),
+			COALESCE(sa.position_3d[3], ma.position_3d[3]),
+			ST_Y(sa.geom), ST_X(sa.geom), COALESCE(ST_Z(sa.geom), 0),
+			sa.h3_index::text, COALESCE(sa.snapshot_url, ''),
+			sa.detected_at, sa.resolved_at
+	`
+	var a model.SpatialAnomaly
+	err := p.pool.QueryRow(ctx, query, id).Scan(
+		&a.ID, &a.AssetID, &a.AssetName, &a.Zone, &a.Source, &a.AnomalyType,
+		&a.Severity, &a.Message,
+		&a.Position3D[0], &a.Position3D[1], &a.Position3D[2],
+		&a.Lat, &a.Lon, &a.Alt,
+		&a.H3Index, &a.SnapshotURL, &a.DetectedAt, &a.ResolvedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.SpatialAnomaly{}, ErrAnomalyNotFound
+	}
+	if err != nil {
+		return model.SpatialAnomaly{}, err
+	}
+	return a, nil
+}
+
+func (p *PostgresStore) ResolveAnomaliesByPrefix(ctx context.Context, messagePrefix string) ([]int64, error) {
+	const query = `
+		UPDATE spatial_anomalies
+		SET resolved_at = NOW()
+		WHERE resolved_at IS NULL
+		  AND message LIKE $1
+		RETURNING id
+	`
+	rows, err := p.pool.Query(ctx, query, messagePrefix+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func (p *PostgresStore) Close() {

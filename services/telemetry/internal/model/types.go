@@ -170,4 +170,21 @@ type ChaosTriggerRequest struct {
 type ChaosStatusResponse struct {
 	ActiveScenarios []string         `json:"active_scenarios"`
 	TriggeredAlerts []SpatialAnomaly `json:"triggered_alerts,omitempty"`
+	ResolvedIDs     []int64          `json:"resolved_ids,omitempty"`
+}
+
+type AnomalyResolvedEvent struct {
+	Type       string    `json:"type"`
+	IDs        []int64   `json:"ids"`
+	ResolvedAt time.Time `json:"resolved_at"`
+}
+
+type ChaosStateEvent struct {
+	Type            string   `json:"type"`
+	ActiveScenarios []string `json:"active_scenarios"`
+}
+
+type TankOverridesStateEvent struct {
+	Type      string                  `json:"type"`
+	Overrides map[string]TankOverride `json:"overrides"`
 }
