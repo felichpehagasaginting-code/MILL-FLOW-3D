@@ -10,6 +10,7 @@ import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
 import { H3HeatmapLayer } from './H3HeatmapLayer';
 import { MillEnvironment } from './MillEnvironment';
+import { SkyAndWeatherLayer } from './SkyAndWeatherLayer';
 import { SpatialAnomalyBeacons } from './SpatialAnomalyBeacons';
 import { Zone1Upstream } from './Zone1Upstream';
 import { Zone2Process } from './Zone2Process';
@@ -144,6 +145,7 @@ export function MillScene({
       className="h-full w-full"
     >
       <FactoryLighting />
+      <SkyAndWeatherLayer reducedMotion={reducedMotion} />
       <SimulationTicker />
       <CameraRig reducedMotion={reducedMotion} />
 

@@ -440,22 +440,82 @@ function ChimneyObstructionBeacon({
 }
 
 export function FactoryLighting() {
-  const lightingMode = useMillStore((state) => state.lightingMode);
+  const skyTime = useMillStore((state) => state.skyTime);
+  const weatherMode = useMillStore((state) => state.weatherMode);
   const graphics = useMillStore((state) => state.graphics);
-  const isNight = lightingMode === 'night';
+  const isNight = skyTime === 'night';
+  const isRain = weatherMode === 'rain';
+  const rainDim = isRain ? 0.68 : 1.0;
+
+  const sunConfig: Record<
+    typeof skyTime,
+    {
+      pos: [number, number, number];
+      intensity: number;
+      color: string;
+      fogColor: string;
+      ambient: number;
+      hemiSky: string;
+      hemiGround: string;
+      hemiInt: number;
+    }
+  > = {
+    morning: {
+      pos: [52, 34, 42],
+      intensity: 2.15 * rainDim,
+      color: '#FFD9A8',
+      fogColor: isRain ? '#728496' : '#DFC5A8',
+      ambient: 0.42,
+      hemiSky: '#FFE5C2',
+      hemiGround: '#4A5542',
+      hemiInt: 0.95,
+    },
+    day: {
+      pos: [44, 62, 34],
+      intensity: 2.65 * rainDim,
+      color: '#FFF6E5',
+      fogColor: isRain ? '#6C7E90' : '#B8D4E8',
+      ambient: 0.45,
+      hemiSky: '#D6ECFF',
+      hemiGround: '#4C5B44',
+      hemiInt: 1.15,
+    },
+    sunset: {
+      pos: [-56, 22, -44],
+      intensity: 1.85 * rainDim,
+      color: '#FF9E5C',
+      fogColor: isRain ? '#4C4A56' : '#B5725C',
+      ambient: 0.34,
+      hemiSky: '#FFAE78',
+      hemiGround: '#32303B',
+      hemiInt: 0.8,
+    },
+    night: {
+      pos: [-32, 46, -26],
+      intensity: 0.62 * rainDim,
+      color: '#9CC4F0',
+      fogColor: '#090E16',
+      ambient: graphics.environmentReflections ? 0.18 : 0.34,
+      hemiSky: '#52749E',
+      hemiGround: '#141B24',
+      hemiInt: 0.42,
+    },
+  };
+
+  const activeSun = sunConfig[skyTime];
 
   return (
     <group name="factory_lighting_system">
-      {/* Dynamic Day / Night sky backdrop and atmospheric distance fog */}
-      <color attach="background" args={[isNight ? '#090E16' : '#8DBCE0']} />
+      {/* Atmospheric distance fog synced with SkyTimePreset & Tropical Rain */}
+      <color attach="background" args={[activeSun.fogColor]} />
       <fog
         attach="fog"
-        args={[isNight ? '#090E16' : '#B8D4E8', isNight ? 88 : 105, isNight ? 210 : 250]}
+        args={[activeSun.fogColor, isRain ? 62 : isNight ? 88 : 105, isRain ? 165 : isNight ? 210 : 250]}
       />
 
       {/* Procedural PBR Environment reflections (controlled by Graphics Settings) */}
       {graphics.environmentReflections && (
-        <Environment resolution={256} frames={1} key={lightingMode}>
+        <Environment resolution={256} frames={1} key={skyTime}>
           {isNight ? (
             <>
               <Lightformer
@@ -506,23 +566,17 @@ export function FactoryLighting() {
         </Environment>
       )}
 
-      {/* Primary Sunlight (Day) vs Moonlight (Night) with user-configurable shadow map */}
+      {/* Primary Sunlight (Morning/Day/Sunset) vs Moonlight (Night) with configurable shadow map */}
       <ambientLight
-        intensity={isNight ? (graphics.environmentReflections ? 0.18 : 0.34) : 0.45}
+        intensity={activeSun.ambient}
         color={isNight ? '#8EB2D9' : '#FFFDF8'}
       />
-      <hemisphereLight
-        args={
-          isNight
-            ? ['#52749E', '#141B24', 0.42]
-            : ['#D6ECFF', '#4C5B44', 1.15]
-        }
-      />
+      <hemisphereLight args={[activeSun.hemiSky, activeSun.hemiGround, activeSun.hemiInt]} />
       <directionalLight
         key={`sun_${graphics.shadowMapSize}_${graphics.shadows}`}
-        position={isNight ? [-32, 46, -26] : [44, 62, 34]}
-        intensity={isNight ? 0.62 : 2.65}
-        color={isNight ? '#9CC4F0' : '#FFF6E5'}
+        position={activeSun.pos}
+        intensity={activeSun.intensity}
+        color={activeSun.color}
         castShadow={graphics.shadows}
         shadow-mapSize={[graphics.shadowMapSize, graphics.shadowMapSize]}
         shadow-camera-left={-65}
@@ -535,37 +589,24 @@ export function FactoryLighting() {
       />
       <directionalLight
         position={isNight ? [36, 20, 32] : [-42, 28, -28]}
-        intensity={isNight ? 0.25 : 0.7}
+        intensity={isNight ? 0.25 : 0.7 * rainDim}
         color={isNight ? '#FFD89A' : '#B9DAFA'}
       />
 
-      {/* Celestial Sun / Moon indicator */}
-      {isNight ? (
-        <mesh position={[-52, 62, -58]}>
-          <sphereGeometry args={[2.6, 20, 20]} />
-          <meshBasicMaterial color="#DCEBFF" />
-        </mesh>
-      ) : (
-        <mesh position={[56, 72, 42]}>
-          <sphereGeometry args={[4.0, 24, 24]} />
-          <meshBasicMaterial color="#FFF7D6" />
-        </mesh>
-      )}
-
-      {/* Instanced High-Mast Floodlights & Perimeter Street Lamps */}
+      {/* Instanced High-Mast Floodlights & Perimeter Street Lamps (active in Night & Sunset!) */}
       <InstancedHighMastFloodlights
-        isNight={isNight}
+        isNight={isNight || skyTime === 'sunset'}
         bloomEnabled={graphics.bloom}
         shadowsEnabled={graphics.shadows}
       />
       <InstancedPerimeterStreetLamps
-        isNight={isNight}
+        isNight={isNight || skyTime === 'sunset'}
         bloomEnabled={graphics.bloom}
         shadowsEnabled={graphics.shadows}
       />
 
-      {/* Road wash fill lights at night along the weighbridge/ramp logistics lane */}
-      {isNight && (
+      {/* Road wash fill lights at night & sunset along the weighbridge/ramp logistics lane */}
+      {(isNight || skyTime === 'sunset') && (
         <>
           <pointLight position={[-38, 7.2, 11.5]} color="#FFD88F" intensity={34} distance={28} decay={1.5} />
           <pointLight position={[-12, 7.2, 14.0]} color="#FFD88F" intensity={24} distance={26} decay={1.5} />
@@ -574,7 +615,7 @@ export function FactoryLighting() {
       )}
 
       {/* Blinking red aviation beacon atop the Boiler Chimney */}
-      <ChimneyObstructionBeacon isNight={isNight} bloomEnabled={graphics.bloom} />
+      <ChimneyObstructionBeacon isNight={isNight || skyTime === 'sunset'} bloomEnabled={graphics.bloom} />
     </group>
   );
 }

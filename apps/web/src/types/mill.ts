@@ -8,6 +8,12 @@ export type CameraViewId = 'OVERVIEW' | ZoneId;
 
 export type LightingMode = 'night' | 'day';
 
+export type SkyTimePreset = 'morning' | 'day' | 'sunset' | 'night';
+
+export type WeatherMode = 'clear' | 'rain';
+
+export type CameraControlMode = 'orbit' | 'walkthrough';
+
 export type ConnectionMode = 'local' | 'connecting' | 'live';
 
 export type ChaosScenario =

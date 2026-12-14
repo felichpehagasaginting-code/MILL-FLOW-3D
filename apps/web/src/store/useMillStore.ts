@@ -36,11 +36,13 @@ import type {
   H3SummaryBucket,
   LightingMode,
   RenderPerfStats,
+  SkyTimePreset,
   SpatialAnomaly,
   TankOverride,
   TelemetryHistoryPoint,
   TelemetryTick,
   TruckLiveStatus,
+  WeatherMode,
 } from '../types/mill';
 import type { SplatCloudData } from '../utils/splatParser';
 
@@ -52,6 +54,8 @@ interface MillStoreState {
   selectedAssetId: string | null;
   hoveredAssetId: string | null;
   lightingMode: LightingMode;
+  skyTime: SkyTimePreset;
+  weatherMode: WeatherMode;
   connectionMode: ConnectionMode;
   xrayTankIds: Record<string, boolean>;
   tankOverrides: Record<string, TankOverride>;
@@ -96,6 +100,9 @@ interface MillStoreState {
   setHoveredAsset: (assetId: string | null) => void;
   setLightingMode: (mode: LightingMode) => void;
   toggleLightingMode: () => void;
+  setSkyTime: (skyTime: SkyTimePreset) => void;
+  setWeatherMode: (weather: WeatherMode) => void;
+  toggleWeatherMode: () => void;
   setConnectionMode: (mode: ConnectionMode) => void;
   applyRemoteTick: (tick: TelemetryTick) => void;
   setSpatialAnomalies: (
@@ -274,6 +281,8 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   selectedAssetId: null,
   hoveredAssetId: null,
   lightingMode: 'night',
+  skyTime: 'night',
+  weatherMode: 'clear',
   connectionMode: 'local',
   xrayTankIds: {},
   tankOverrides: {},
@@ -347,11 +356,32 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
 
   setHoveredAsset: (assetId) => set({ hoveredAssetId: assetId }),
 
-  setLightingMode: (mode) => set({ lightingMode: mode }),
+  setLightingMode: (mode) =>
+    set((state) => ({
+      lightingMode: mode,
+      skyTime: mode === 'night' ? 'night' : state.skyTime === 'night' ? 'day' : state.skyTime,
+    })),
 
   toggleLightingMode: () =>
+    set((state) => {
+      const nextMode: LightingMode = state.lightingMode === 'night' ? 'day' : 'night';
+      return {
+        lightingMode: nextMode,
+        skyTime: nextMode === 'night' ? 'night' : 'day',
+      };
+    }),
+
+  setSkyTime: (skyTime) =>
+    set({
+      skyTime,
+      lightingMode: skyTime === 'night' ? 'night' : 'day',
+    }),
+
+  setWeatherMode: (weatherMode) => set({ weatherMode }),
+
+  toggleWeatherMode: () =>
     set((state) => ({
-      lightingMode: state.lightingMode === 'night' ? 'day' : 'night',
+      weatherMode: state.weatherMode === 'clear' ? 'rain' : 'clear',
     })),
 
   setConnectionMode: (mode) => set({ connectionMode: mode }),

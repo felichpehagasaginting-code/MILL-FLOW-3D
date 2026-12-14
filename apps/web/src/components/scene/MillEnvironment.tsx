@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import { getMillTextures } from '../../utils/proceduralTextures';
+import { EffluentPondWater } from './EffluentPondWater';
 
 const PALM_TREE_COORDS: readonly [number, number, number][] = [
   [-56, 0, -23],
@@ -203,7 +204,9 @@ function BoilerSteamPlume({ reducedMotion }: { reducedMotion: boolean }) {
 export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
   const activeView = useMillStore((state) => state.activeView);
   const lightingMode = useMillStore((state) => state.lightingMode);
+  const weatherMode = useMillStore((state) => state.weatherMode);
   const isNight = lightingMode === 'night';
+  const isRain = weatherMode === 'rain';
   const textures = getMillTextures();
 
   const zoneEdgeGeometries = useMemo(() => {
@@ -250,27 +253,29 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
         fadeStrength={1.6}
       />
 
-      {/* Main textured industrial concrete factory apron */}
+      {/* Main textured industrial concrete factory apron with PBR roughnessMap & wet rain sheen */}
       <mesh position={[2, 0, 0]} receiveShadow>
         <boxGeometry args={[102, 0.14, 34]} />
         <meshStandardMaterial
           map={textures.concreteMap}
           bumpMap={textures.concreteBump}
+          roughnessMap={textures.concreteRoughness}
           bumpScale={0.04}
-          color={isNight ? '#7E8A98' : '#C8D0D8'}
-          roughness={0.9}
-          metalness={0.05}
+          color={isNight ? (isRain ? '#69788A' : '#7E8A98') : isRain ? '#AEB8C2' : '#C8D0D8'}
+          roughness={isRain ? 0.28 : 0.9}
+          metalness={isRain ? 0.22 : 0.05}
         />
       </mesh>
 
-      {/* Textured Asphalt mill access road along south frontage */}
+      {/* Textured Asphalt mill access road with wet specular sheen during tropical rain */}
       <mesh position={[-4, 0.05, 13.8]} receiveShadow>
         <boxGeometry args={[124, 0.06, 4.8]} />
         <meshStandardMaterial
           map={textures.asphaltMap}
-          color={isNight ? '#96A0AB' : '#D5DCE4'}
-          roughness={0.86}
-          metalness={0.04}
+          roughnessMap={textures.asphaltRoughness}
+          color={isNight ? (isRain ? '#7B8898' : '#96A0AB') : isRain ? '#B2BCC6' : '#D5DCE4'}
+          roughness={isRain ? 0.22 : 0.86}
+          metalness={isRain ? 0.3 : 0.04}
         />
       </mesh>
 
@@ -305,36 +310,20 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
         );
       })}
 
-      {/* Effluent / IPAL stabilization ponds on south perimeter */}
+      {/* Effluent / IPAL stabilization ponds with GLSL animated water & spinning aerators */}
       <group position={[18, 0.02, 23]}>
         <mesh receiveShadow>
           <boxGeometry args={[26, 0.34, 9.2]} />
           <meshStandardMaterial
             map={textures.concreteMap}
             bumpMap={textures.concreteBump}
+            roughnessMap={textures.concreteRoughness}
             bumpScale={0.04}
             color={isNight ? '#6F7D8B' : '#B8C2CC'}
-            roughness={0.92}
+            roughness={isRain ? 0.32 : 0.92}
           />
         </mesh>
-        <mesh position={[-6.2, 0.18, 0]}>
-          <boxGeometry args={[11, 0.06, 7.2]} />
-          <meshStandardMaterial
-            map={textures.waterMap}
-            color={isNight ? '#4F7A80' : '#90BFC5'}
-            roughness={0.44}
-            metalness={0.16}
-          />
-        </mesh>
-        <mesh position={[6.2, 0.18, 0]}>
-          <boxGeometry args={[11, 0.06, 7.2]} />
-          <meshStandardMaterial
-            map={textures.waterMap}
-            color={isNight ? '#4A7B7E' : '#89C2C6'}
-            roughness={0.44}
-            metalness={0.16}
-          />
-        </mesh>
+        <EffluentPondWater reducedMotion={reducedMotion} />
       </group>
 
       {/* Boiler steam power house */}

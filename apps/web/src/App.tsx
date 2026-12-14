@@ -130,6 +130,11 @@ export function App() {
         return;
       }
 
+      if (event.key === 'r' || event.key === 'R') {
+        store.toggleWeatherMode();
+        return;
+      }
+
       if (event.key === 'a' || event.key === 'A') {
         store.toggleAnomaliesPanel();
         return;

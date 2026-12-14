@@ -3,14 +3,18 @@ import * as THREE from 'three';
 export interface MillTextureSet {
   concreteMap: THREE.CanvasTexture;
   concreteBump: THREE.CanvasTexture;
+  concreteRoughness: THREE.CanvasTexture;
   asphaltMap: THREE.CanvasTexture;
+  asphaltRoughness: THREE.CanvasTexture;
   steelPlateMap: THREE.CanvasTexture;
   steelPlateBump: THREE.CanvasTexture;
+  steelRoughness: THREE.CanvasTexture;
   corrugatedMap: THREE.CanvasTexture;
   corrugatedBump: THREE.CanvasTexture;
   hazardMap: THREE.CanvasTexture;
   tbsFruitMap: THREE.CanvasTexture;
   tbsFruitBump: THREE.CanvasTexture;
+  tbsUnripeMap: THREE.CanvasTexture;
   plantationGroundMap: THREE.CanvasTexture;
   waterMap: THREE.CanvasTexture;
   lightPoolMap: THREE.CanvasTexture;
@@ -435,17 +439,121 @@ function buildMillTextureSet(): MillTextureSet {
     ctx.fillRect(0, 0, w, h);
   });
 
+  // 10. PBR Roughness Maps (concrete, asphalt tire tracks & oil spots, weathered steel plates)
+  const concreteRoughness = makeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = mulberry32(901);
+      ctx.fillStyle = '#D4D4D4';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3000; i += 1) {
+        const v = Math.floor(175 + rand() * 70);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(rand() * w, rand() * h, 3, 3);
+      }
+      // Subtle oil/puddle gloss patches (darker = smoother/glossier)
+      for (let i = 0; i < 12; i += 1) {
+        const cx = rand() * w;
+        const cy = rand() * h;
+        const r = 10 + rand() * 26;
+        const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
+        g.addColorStop(0, 'rgba(72,72,72,0.75)');
+        g.addColorStop(1, 'rgba(212,212,212,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      }
+    },
+    { repeatX: 12, repeatY: 6, isColor: false },
+  );
+
+  const asphaltRoughness = makeCanvasTexture(
+    256,
+    128,
+    (ctx, w, h) => {
+      const rand = mulberry32(902);
+      ctx.fillStyle = '#CFCFCF';
+      ctx.fillRect(0, 0, w, h);
+      // Polished tire-track bands reflect floodlights more strongly
+      ctx.fillStyle = '#8C8C8C';
+      ctx.fillRect(0, h * 0.22, w, h * 0.16);
+      ctx.fillRect(0, h * 0.62, w, h * 0.16);
+      for (let i = 0; i < 2400; i += 1) {
+        const v = Math.floor(120 + rand() * 110);
+        ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+        ctx.fillRect(rand() * w, rand() * h, 2, 2);
+      }
+    },
+    { repeatX: 14, repeatY: 1, isColor: false },
+  );
+
+  const steelRoughness = makeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = mulberry32(903);
+      ctx.fillStyle = '#7C7C7C';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1800; i += 1) {
+        const v = Math.floor(80 + rand() * 110);
+        ctx.fillStyle = `rgba(${v},${v},${v},0.42)`;
+        ctx.fillRect(rand() * w, rand() * h, 4, 2);
+      }
+      // Weathered matte weld seams
+      ctx.strokeStyle = '#C8C8C8';
+      ctx.lineWidth = 3;
+      for (let y = 0; y <= h; y += h / 4) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+    },
+    { repeatX: 3, repeatY: 2, isColor: false },
+  );
+
+  // 11. Unripe greenish-black TBS fruit texture for Chaos LOW_GRADE_TBS visual swap
+  const tbsUnripeMap = makeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = mulberry32(904);
+      ctx.fillStyle = '#192218';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 550; i += 1) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const r = 4 + rand() * 7;
+        const pick = rand();
+        ctx.fillStyle =
+          pick < 0.55
+            ? `rgb(${24 + Math.floor(rand() * 26)}, ${64 + Math.floor(rand() * 52)}, ${24 + Math.floor(rand() * 20)})`
+            : pick < 0.85
+              ? `rgb(${18 + Math.floor(rand() * 20)}, ${32 + Math.floor(rand() * 24)}, ${18 + Math.floor(rand() * 14)})`
+              : `rgb(${95 + Math.floor(rand() * 35)}, ${118 + Math.floor(rand() * 35)}, ${34 + Math.floor(rand() * 18)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    { repeatX: 2, repeatY: 2 },
+  );
+
   return {
     concreteMap,
     concreteBump,
+    concreteRoughness,
     asphaltMap,
+    asphaltRoughness,
     steelPlateMap,
     steelPlateBump,
+    steelRoughness,
     corrugatedMap,
     corrugatedBump,
     hazardMap,
     tbsFruitMap,
     tbsFruitBump,
+    tbsUnripeMap,
     plantationGroundMap,
     waterMap,
     lightPoolMap,
