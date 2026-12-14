@@ -1,5 +1,6 @@
 import type {
   AssetTelemetry,
+  ChaosScenario,
   OperationalStatus,
   TankOverride,
   TelemetryTick,
@@ -116,13 +117,22 @@ export function stepTelemetrySimulator(
   dtSeconds: number,
   tankOverrides: Record<string, TankOverride> = {},
   nowMs = Date.now(),
+  activeChaos: readonly ChaosScenario[] = [],
 ): { nextState: SimulatorState; tick: TelemetryTick } {
   const safeDt = Math.max(0, Math.min(dtSeconds, 5));
   const elapsedSec = prevState.elapsedSec + safeDt;
 
+  const hasLowGradeTbs = activeChaos.includes('LOW_GRADE_TBS');
+  const hasSterilizerDrop = activeChaos.includes('STERILIZER_DROP');
+  const hasTankOverheat = activeChaos.includes('TANK_OVERHEAT');
+
   // Smooth industrial intake fluctuation around 45.2 TPH and OER around 21.8%
   const tbsIntakeTph = roundTo(45.2 + Math.sin(elapsedSec * 0.12) * 2.4, 1);
-  const estimatedOerPct = roundTo(21.8 + Math.cos(elapsedSec * 0.09) * 0.45, 2);
+  const rawOerPct = 21.8 + Math.cos(elapsedSec * 0.09) * 0.45;
+  const estimatedOerPct = roundTo(
+    hasLowGradeTbs ? Math.max(14.5, rawOerPct - 3.4) : rawOerPct,
+    2,
+  );
 
   // Distribute mass-balance CPO inflow across the 3 storage tanks (accelerated 20x for live demo visibility)
   const demoRateMultiplier = 20;
@@ -145,7 +155,14 @@ export function stepTelemetrySimulator(
     },
   };
 
-  const ster1 = evaluateTriplePeakSterilizer(elapsedSec, 52);
+  const ster1Raw = evaluateTriplePeakSterilizer(elapsedSec, 52);
+  const ster1 = hasSterilizerDrop
+    ? {
+        pressureBar: 1.05,
+        tempC: 117.2,
+        phase: 'ALERT — Sudden Pressure Drop',
+      }
+    : ster1Raw;
   const ster2 = evaluateTriplePeakSterilizer(elapsedSec, 12);
 
   const buildTankTelemetry = (
@@ -182,7 +199,12 @@ export function stepTelemetrySimulator(
   };
 
   const tank1 = buildTankTelemetry('cpo_tank_01', 50.8, 2.9, 0.2);
-  const tank2 = buildTankTelemetry('cpo_tank_02', 52.3, 3.1, 1.4);
+  const tank2 = buildTankTelemetry(
+    'cpo_tank_02',
+    hasTankOverheat ? 69.2 : 52.3,
+    hasTankOverheat ? 3.25 : 3.1,
+    1.4,
+  );
   const tank3 = buildTankTelemetry('cpo_tank_03', 49.4, 2.8, 2.7);
 
   const exactTankTons = (id: 'cpo_tank_01' | 'cpo_tank_02' | 'cpo_tank_03') => {
@@ -210,16 +232,22 @@ export function stepTelemetrySimulator(
     },
     loading_ramp_01: {
       throughput_tph: tbsIntakeTph,
-      unripe_pct: roundTo(2.4 + Math.sin(elapsedSec * 0.14) * 0.6, 1),
+      unripe_pct: hasLowGradeTbs
+        ? 18.5
+        : roundTo(2.4 + Math.sin(elapsedSec * 0.14) * 0.6, 1),
       level_pct: roundTo(0.66 + Math.sin(elapsedSec * 0.07) * 0.08, 2),
-      status: 'OPTIMAL',
+      status: hasLowGradeTbs ? 'CRITICAL' : 'OPTIMAL',
     },
     sterilizer_01: {
       pressure_bar: ster1.pressureBar,
       temp_c: ster1.tempC,
       flow_rate: roundTo(1.2 + ster1.pressureBar * 0.45, 2),
       cycle_phase: ster1.phase,
-      status: ster1.pressureBar > 3.15 ? 'WARNING' : 'OPTIMAL',
+      status: hasSterilizerDrop
+        ? 'CRITICAL'
+        : ster1.pressureBar > 3.15
+          ? 'WARNING'
+          : 'OPTIMAL',
     },
     sterilizer_02: {
       pressure_bar: ster2.pressureBar,

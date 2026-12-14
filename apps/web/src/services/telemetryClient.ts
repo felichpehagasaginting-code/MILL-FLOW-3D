@@ -1,7 +1,10 @@
 import type {
   AnomalyAlertMessage,
+  ChaosScenario,
+  ChaosTriggerType,
   ConnectionMode,
   H3SummaryBucket,
+  SpatialAnomaly,
   SpatialAnomalyPage,
   TankOverride,
   TelemetryTick,
@@ -195,4 +198,25 @@ export async function syncRemoteTankOverride(
 export async function clearRemoteTankOverride(assetId: string): Promise<void> {
   const url = `${getApiBaseUrl()}/tanks/${encodeURIComponent(assetId)}/override`;
   await fetchJsonWithTimeout(url, { method: 'DELETE' });
+}
+
+export interface ChaosApiResponse {
+  active_scenarios: ChaosScenario[];
+  triggered_alerts?: SpatialAnomaly[];
+}
+
+export async function triggerRemoteChaos(
+  scenario: ChaosTriggerType,
+): Promise<ChaosApiResponse> {
+  const url = `${getApiBaseUrl()}/chaos/trigger`;
+  return fetchJsonWithTimeout<ChaosApiResponse>(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scenario }),
+  });
+}
+
+export async function resetRemoteChaos(): Promise<ChaosApiResponse> {
+  const url = `${getApiBaseUrl()}/chaos/reset`;
+  return fetchJsonWithTimeout<ChaosApiResponse>(url, { method: 'POST' });
 }

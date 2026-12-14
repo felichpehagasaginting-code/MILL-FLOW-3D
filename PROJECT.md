@@ -7,16 +7,18 @@ Stack dan versi:
 - Database & Infra (`docker-compose.yml`, `infra/postgres`): PostgreSQL 16 + PostGIS 3.4 + `postgresql-16-h3` (`h3-pg`), Redis 7 (dev lokal memakai `MemoryStore` fallback tanpa Docker).
 Command: install=pnpm install | dev=pnpm run dev + go run ./cmd/server + uvicorn app.main:app --port 8090 | check_all=python scripts/check.py --all
 Struktur folder penting:
-- `apps/web/` — Aplikasi frontend 3D Spatial Command Center (4 zona, mode Siang/Malam, menara lampu, tekstur PBR, truk TBS animasi, X-Ray shader, WebSocket client, drawer Anomali Spasial & H3, PiP Vision Feed, Exact 3D Spatial Pins)
-- `services/telemetry/` — Backend Go (`cmd/server`, `internal/*`, `migrations/`)
+- `apps/web/` — Aplikasi frontend 3D Spatial Command Center (4 zona, mode Siang/Malam, menara lampu, tekstur PBR, truk TBS animasi, X-Ray shader, WebSocket client, drawer Anomali Spasial & H3, PiP Vision Feed, Exact 3D Spatial Pins, Chaos Demo Panel, H3 Hexagonal 3D Heatmap, Hybrid 3DGS Splat Layer, Performance HUD)
+- `services/telemetry/` — Backend Go (`cmd/server`, `internal/*`, `migrations/`, termasuk Chaos Controller API)
 - `services/vision/` — Python Vision Worker (`app/cameras.py`, `app/backprojection.py`, `app/detector.py`, `app/synth_frames.py`, `app/bridge.py`, `app/main.py`, `tests/`)
 - `infra/postgres/` — Dockerfile PostgreSQL 16 + PostGIS + `h3-pg`
-- `docs/` — Spesifikasi Fase 1 (`spec.md`), Fase 2 (`spec-phase-2.md`), Fase 3 (`spec-phase-3.md`)
+- `docs/` — Spesifikasi Fase 1 (`spec.md`), Fase 2 (`spec-phase-2.md`), Fase 3 (`spec-phase-3.md`), Fase 4 (`spec-phase-4.md`)
 - `scripts/check.py`, `.githooks/pre-commit`, `.github/workflows/ci.yml` — Secret scan & CI multi-stack (Node + Go + Python)
 Keputusan penting (dan alasannya):
 - Nama resmi produk dan workspace: `MILL-FLOW 3D`.
 - Dual storage di Go (`PostgresStore` + `MemoryStore`) agar dev & E2E lokal hemat RAM tanpa wajib Docker.
 - Swappable `VisionDetector` di Python (`OnnxYoloDetector` + `OpenCvDefectDetector` default) untuk uji nyata 2D-to-3D tanpa mengunduh file bobot besar.
+- Hybrid 3DGS Layer menggunakan custom WebGL2 Gaussian Splatting shader 1 draw call (tanpa library berat tambahan) dengan ~10k splat udara bawaan + loader `.splat` lokal 32-byte.
+- Pohon sawit perimeter dioptimalkan dengan `THREE.InstancedMesh` (3 draw call dari sebelumnya ~225 mesh individual) untuk menghemat draw call pada scene 3D.
 - TypeScript dipin ke `6.0.x` karena `typescript-eslint@8.75.0` belum mendukung TypeScript 7.0.
 Jangan disentuh:
 - File `.env` / secrets (diblokir `scripts/check.py` dan `opencode.json`).

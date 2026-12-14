@@ -55,12 +55,15 @@ func NewRouter(s *Server) http.Handler {
 		apiRouter.Get("/assets", s.handleListAssets)
 		apiRouter.Get("/anomalies/spatial", s.handleQuerySpatialAnomalies)
 		apiRouter.Get("/anomalies/h3-summary", s.handleH3Summary)
+		apiRouter.Get("/chaos/status", s.handleChaosStatus)
 
 		apiRouter.Group(func(writeRouter chi.Router) {
 			writeRouter.Use(s.rateLimitMiddleware)
 			writeRouter.Post("/anomalies", s.handleCreateAnomaly)
 			writeRouter.Post("/tanks/{assetId}/override", s.handleSetTankOverride)
 			writeRouter.Delete("/tanks/{assetId}/override", s.handleClearTankOverride)
+			writeRouter.Post("/chaos/trigger", s.handleChaosTrigger)
+			writeRouter.Post("/chaos/reset", s.handleChaosReset)
 		})
 	})
 
@@ -373,6 +376,116 @@ func (s *Server) handleClearTankOverride(w http.ResponseWriter, r *http.Request)
 		"asset_id": assetID,
 		"asset":    snap.Assets[assetID],
 	})
+}
+
+func (s *Server) handleChaosStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, model.ChaosStatusResponse{
+		ActiveScenarios: s.Simulator.ActiveChaos(),
+	})
+}
+
+func (s *Server) handleChaosTrigger(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	defer func() { _ = r.Body.Close() }()
+
+	var req model.ChaosTriggerRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Payload chaos trigger tidak valid.")
+		return
+	}
+
+	scenario := strings.ToUpper(strings.TrimSpace(req.Scenario))
+	if !model.ValidChaosScenarios[scenario] {
+		writeError(w, http.StatusBadRequest, "INVALID_SCENARIO", "scenario harus LOW_GRADE_TBS, STERILIZER_DROP, TANK_OVERHEAT, atau ALL_THREE.")
+		return
+	}
+
+	active := s.Simulator.TriggerChaos(scenario)
+
+	var scenariosToLog []string
+	if scenario == model.ChaosAllThree {
+		scenariosToLog = []string{model.ChaosLowGradeTBS, model.ChaosSterilizerDrop, model.ChaosTankOverheat}
+	} else {
+		scenariosToLog = []string{scenario}
+	}
+
+	triggered := make([]model.SpatialAnomaly, 0, len(scenariosToLog))
+	for _, sc := range scenariosToLog {
+		input := chaosAnomalySpec(sc)
+		created, err := s.Store.CreateAnomaly(r.Context(), input)
+		if err != nil {
+			continue
+		}
+		triggered = append(triggered, created)
+		_ = s.Hub.BroadcastJSON(model.AnomalyAlert{
+			Type:        "ANOMALY_ALERT",
+			ID:          fmt.Sprintf("anom-%d", created.ID),
+			NumericID:   created.ID,
+			AssetID:     created.AssetID,
+			AssetName:   created.AssetName,
+			Zone:        created.Zone,
+			Source:      created.Source,
+			AnomalyType: created.AnomalyType,
+			Severity:    created.Severity,
+			Position3D:  created.Position3D,
+			H3Index:     created.H3Index,
+			Message:     created.Message,
+			DetectedAt:  created.DetectedAt,
+		})
+	}
+
+	// Broadcast updated physics snapshot immediately (<50ms)
+	_ = s.Hub.BroadcastJSON(s.Simulator.Snapshot(time.Now().UTC()))
+
+	writeJSON(w, http.StatusOK, model.ChaosStatusResponse{
+		ActiveScenarios: active,
+		TriggeredAlerts: triggered,
+	})
+}
+
+func (s *Server) handleChaosReset(w http.ResponseWriter, _ *http.Request) {
+	s.Simulator.ResetChaos()
+	_ = s.Hub.BroadcastJSON(s.Simulator.Snapshot(time.Now().UTC()))
+	writeJSON(w, http.StatusOK, model.ChaosStatusResponse{
+		ActiveScenarios: []string{},
+	})
+}
+
+func chaosAnomalySpec(scenario string) model.CreateAnomalyInput {
+	switch scenario {
+	case model.ChaosLowGradeTBS:
+		pos := [3]float64{-27.5, 4.0, -2.0}
+		return model.CreateAnomalyInput{
+			AssetID:     "loading_ramp_01",
+			Source:      "VISION_CCTV",
+			AnomalyType: "LOW_GRADE_TBS",
+			Severity:    0.86,
+			Message:     "CHAOS: Batch TBS mentah 18.5% terdeteksi di Loading Ramp (proyeksi OER turun -3.4%)",
+			Position3D:  &pos,
+		}
+	case model.ChaosSterilizerDrop:
+		pos := [3]float64{-14.0, 3.8, -5.5}
+		return model.CreateAnomalyInput{
+			AssetID:     "sterilizer_01",
+			Source:      "TELEMETRY_SENSOR",
+			AnomalyType: "PRESSURE_DROP",
+			Severity:    0.90,
+			Message:     "CHAOS: Tekanan Sterilizer #1 anjlok mendadak ke 1.05 bar saat fase hold",
+			Position3D:  &pos,
+		}
+	default:
+		pos := [3]float64{39.5, 10.8, -0.5}
+		return model.CreateAnomalyInput{
+			AssetID:     "cpo_tank_02",
+			Source:      "TELEMETRY_SENSOR",
+			AnomalyType: "TANK_OVERHEAT",
+			Severity:    0.94,
+			Message:     "CHAOS: Suhu heating coil Tangki CPO #2 mencapai 69.2 C (Ambang batas: 60 C)",
+			Position3D:  &pos,
+		}
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

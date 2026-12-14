@@ -65,7 +65,7 @@ function HighMastFloodlight({
         {/* Quad angled industrial LED floodlight luminaires */}
         {[-1.1, -0.38, 0.38, 1.1].map((lx) => (
           <group key={lx} position={[lx, -0.05, 0.22]} rotation={[0.48, 0, 0]}>
-            <mesh castShadow>
+            <mesh>
               <boxGeometry args={[0.52, 0.28, 0.38]} />
               <meshStandardMaterial color="#2D3948" roughness={0.5} metalness={0.65} />
             </mesh>

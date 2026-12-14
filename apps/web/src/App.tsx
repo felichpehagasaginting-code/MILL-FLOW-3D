@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AnomaliesDrawer } from './components/hud/AnomaliesDrawer';
 import { AssetInspector } from './components/hud/AssetInspector';
+import { ChaosPanel } from './components/hud/ChaosPanel';
+import { PerformanceHud } from './components/hud/PerformanceHud';
 import {
   EmptySelectionHint,
   SceneErrorFallback,
@@ -74,7 +76,10 @@ export function App() {
     };
   }, [connectionMode]);
 
-  // Keyboard shortcuts: 0 = Overview, 1-4 = Zones, N = Day/Night, A = Anomalies, X = X-Ray Tank, Esc = Close
+  // Keyboard shortcuts:
+  // Ctrl+Shift+C = Hidden Chaos Panel
+  // 0 = Overview, 1-4 = Zones, N = Day/Night, A = Anomalies, V = Vision PiP,
+  // H = H3 Heatmap, G = 3DGS Aerial Layer, P = Perf HUD, X = X-Ray Tank, Esc = Close
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -82,11 +87,21 @@ export function App() {
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
         target?.tagName === 'SELECT';
-      if (isFormControl || event.ctrlKey || event.metaKey || event.altKey) {
+      if (isFormControl) {
         return;
       }
 
       const store = useMillStore.getState();
+
+      if (event.ctrlKey && event.shiftKey && (event.key === 'C' || event.key === 'c')) {
+        event.preventDefault();
+        store.toggleChaosPanel();
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
 
       if (event.key === '0') {
         store.resetOverview();
@@ -114,6 +129,21 @@ export function App() {
         return;
       }
 
+      if (event.key === 'h' || event.key === 'H') {
+        store.toggleH3Heatmap();
+        return;
+      }
+
+      if (event.key === 'g' || event.key === 'G') {
+        store.toggleSplatLayer();
+        return;
+      }
+
+      if (event.key === 'p' || event.key === 'P') {
+        store.togglePerfHud();
+        return;
+      }
+
       if (event.key === 'x' || event.key === 'X') {
         const selected = store.selectedAssetId ? ASSET_MAP[store.selectedAssetId] : undefined;
         if (selected?.supportsXray) {
@@ -127,6 +157,8 @@ export function App() {
       if (event.key === 'Escape') {
         if (store.selectedAssetId) {
           store.selectAsset(null);
+        } else if (store.chaosPanelOpen) {
+          store.setChaosPanelOpen(false);
         } else if (store.visionPipOpen) {
           store.setVisionPipOpen(false);
         } else if (store.anomaliesPanelOpen) {
@@ -177,7 +209,9 @@ export function App() {
       <TopBar />
       <AnomaliesDrawer />
       <VisionPipPanel />
+      <ChaosPanel />
       <EmptySelectionHint />
+      <PerformanceHud />
       <AssetInspector />
       <ZoneDock />
     </div>

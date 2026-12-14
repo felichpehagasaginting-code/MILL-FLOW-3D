@@ -46,9 +46,9 @@ Dokumen ini memecah pembangunan **MILL-FLOW 3D** menjadi 4 fase terstruktur. Set
 ## Fase 4: Aerial 3DGS, H3 Heatmap & Chaos Demo Mode (Minggu 7–8)
 **Target:** Penyempurnaan visual tingkat lanjut dan fitur *flexing* utama untuk presentasi.
 
-- [ ] **[P0] Chaos / Fault Injection Panel:** Buat panel kontrol rahasia (`Ctrl+Shift+C`) dengan tombol pemicu: *Low-Grade TBS Batch*, *Sterilizer Pressure Drop*, dan *Tank #2 Overheat*.
-- [ ] **[P1] H3 Hexagonal Heatmap Overlay:** Render *layer* grid heksagonal H3 di atas permukaan tanah 3D untuk memvisualisasikan kepadatan anomali per sektor.
-- [ ] **[P1] Hybrid 3DGS Layer Integration:** Integrasikan *viewer* 3D Gaussian Splatting sebagai opsi *layer* lingkungan udara eksterior pabrik.
-- [ ] **[P2] Performance Profiling & Polish:** Audit *draw calls*, kompresi aset `.glb` (Draco), dan pastikan performa stabil di $\ge 60\text{ FPS}$ bahkan saat mode *Chaos* aktif.
+- [x] **[P0] Chaos / Fault Injection Panel:** Buat panel kontrol rahasia (`Ctrl+Shift+C`) dengan tombol pemicu: *Low-Grade TBS Batch*, *Sterilizer Pressure Drop*, dan *Tank #2 Overheat*.
+- [x] **[P1] H3 Hexagonal Heatmap Overlay:** Render *layer* grid heksagonal H3 di atas permukaan tanah 3D untuk memvisualisasikan kepadatan anomali per sektor.
+- [x] **[P1] Hybrid 3DGS Layer Integration:** Integrasikan *viewer* 3D Gaussian Splatting sebagai opsi *layer* lingkungan udara eksterior pabrik.
+- [x] **[P2] Performance Profiling & Polish:** Audit *draw calls*, kompresi aset `.glb` (Draco), dan pastikan performa stabil di $\ge 60\text{ FPS}$ bahkan saat mode *Chaos* aktif.
 
 **Definition of Done (DoD):** Sistem siap didemokan secara *live* dari awal sampai akhir—mulai dari tur 4 zona, mode X-Ray tangki, deteksi AI video-ke-3D, hingga simulasi krisis *Chaos Mode*.

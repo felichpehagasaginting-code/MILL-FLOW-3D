@@ -148,3 +148,26 @@ type H3SummaryBucket struct {
 	Lat         float64 `json:"lat"`
 	Lon         float64 `json:"lon"`
 }
+
+const (
+	ChaosLowGradeTBS    = "LOW_GRADE_TBS"
+	ChaosSterilizerDrop = "STERILIZER_DROP"
+	ChaosTankOverheat   = "TANK_OVERHEAT"
+	ChaosAllThree       = "ALL_THREE"
+)
+
+var ValidChaosScenarios = map[string]bool{
+	ChaosLowGradeTBS:    true,
+	ChaosSterilizerDrop: true,
+	ChaosTankOverheat:   true,
+	ChaosAllThree:       true,
+}
+
+type ChaosTriggerRequest struct {
+	Scenario string `json:"scenario"`
+}
+
+type ChaosStatusResponse struct {
+	ActiveScenarios []string         `json:"active_scenarios"`
+	TriggeredAlerts []SpatialAnomaly `json:"triggered_alerts,omitempty"`
+}

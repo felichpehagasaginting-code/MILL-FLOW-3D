@@ -1,4 +1,4 @@
-import { Camera, Compass, Factory } from 'lucide-react';
+import { Camera, Compass, Factory, Hexagon, Layers } from 'lucide-react';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 
@@ -6,15 +6,20 @@ export function ZoneDock() {
   const activeView = useMillStore((state) => state.activeView);
   const selectedAssetId = useMillStore((state) => state.selectedAssetId);
   const visionPipOpen = useMillStore((state) => state.visionPipOpen);
+  const h3HeatmapEnabled = useMillStore((state) => state.h3HeatmapEnabled);
+  const splatLayerEnabled = useMillStore((state) => state.splatLayerEnabled);
+
   const selectView = useMillStore((state) => state.selectView);
   const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
+  const toggleH3Heatmap = useMillStore((state) => state.toggleH3Heatmap);
+  const toggleSplatLayer = useMillStore((state) => state.toggleSplatLayer);
 
   return (
     <nav
-      aria-label="Navigasi zona pabrik"
+      aria-label="Navigasi zona dan layer spasial"
       className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pt-2 sm:px-4"
     >
-      <div className="pointer-events-auto mx-auto max-w-[940px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
+      <div className="pointer-events-auto mx-auto max-w-[1160px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
         <div className="thin-scroll flex items-center gap-1.5 overflow-x-auto">
           <button
             type="button"
@@ -55,7 +60,7 @@ export function ZoneDock() {
               >
                 <Factory className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
                 <span className="whitespace-nowrap">{zone.shortLabel}</span>
-                <span className="hidden text-[#94A3B8] lg:inline">
+                <span className="hidden text-[#94A3B8] xl:inline">
                   · {zone.name.split('—')[0]?.trim()}
                 </span>
                 <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
@@ -65,7 +70,46 @@ export function ZoneDock() {
             );
           })}
 
-          {/* Mobile Vision PiP trigger inside scrollable dock so mobile TopBar stays spacious */}
+          <span aria-hidden="true" className="mx-0.5 h-6 w-px shrink-0 bg-[#243040]" />
+
+          {/* Spatial Layers: H3 Hexagonal Heatmap (H) & Hybrid 3DGS Aerial Terrain (G) */}
+          <button
+            type="button"
+            onClick={toggleH3Heatmap}
+            aria-pressed={h3HeatmapEnabled}
+            title="Overlay Heatmap Heksagonal H3 (tombol H)"
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              h3HeatmapEnabled
+                ? 'border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
+                : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
+            }`}
+          >
+            <Hexagon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="whitespace-nowrap">H3 Map</span>
+            <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
+              H
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSplatLayer}
+            aria-pressed={splatLayerEnabled}
+            title="Layer Hybrid 3DGS Aerial Terrain (tombol G)"
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              splatLayerEnabled
+                ? 'border-[#2BB673] bg-[#2BB673]/15 text-[#2BB673]'
+                : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="whitespace-nowrap">3DGS</span>
+            <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
+              G
+            </kbd>
+          </button>
+
+          {/* Mobile Vision PiP trigger inside scrollable dock */}
           <button
             type="button"
             onClick={toggleVisionPip}

@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { liveClock } from '../../domain/liveClock';
 import { OVERVIEW_CAMERA } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
+import { AerialSplatLayer } from './AerialSplatLayer';
 import { CameraRig } from './CameraRig';
 import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
+import { H3HeatmapLayer } from './H3HeatmapLayer';
 import { MillEnvironment } from './MillEnvironment';
 import { SpatialAnomalyBeacons } from './SpatialAnomalyBeacons';
 import { Zone1Upstream } from './Zone1Upstream';
@@ -20,12 +22,11 @@ interface MillSceneProps {
   onContextLost: () => void;
 }
 
-/**
- * Advances the smooth 60 FPS animation clock every frame while updating React/Zustand
- * telemetry state at ~6 Hz (matching the 5-10 Hz TELEMETRY_TICK budget without extra re-renders).
- */
 function SimulationTicker() {
+  const { gl } = useThree();
   const accumulatorRef = useRef(0);
+  const perfAccRef = useRef(0);
+  const perfFramesRef = useRef(0);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -42,6 +43,24 @@ function SimulationTicker() {
         store.stepSimulation(accumulatorRef.current, liveClock.truckElapsedSec);
       }
       accumulatorRef.current = 0;
+    }
+
+    // Sample WebGL render performance every 0.5s only when Performance HUD or Chaos Panel is visible
+    if (store.perfHudOpen || store.chaosPanelOpen) {
+      perfAccRef.current += delta;
+      perfFramesRef.current += 1;
+      if (perfAccRef.current >= 0.5) {
+        const fps = Math.round(perfFramesRef.current / perfAccRef.current);
+        const frameMs = (perfAccRef.current / perfFramesRef.current) * 1000;
+        store.setPerfStats({
+          fps,
+          frameMs,
+          drawCalls: gl.info.render.calls,
+          triangles: gl.info.render.triangles,
+        });
+        perfAccRef.current = 0;
+        perfFramesRef.current = 0;
+      }
     }
   });
 
@@ -101,6 +120,8 @@ export function MillScene({
       <CameraRig reducedMotion={reducedMotion} />
 
       <MillEnvironment reducedMotion={reducedMotion} />
+      <AerialSplatLayer />
+      <H3HeatmapLayer reducedMotion={reducedMotion} />
       <Zone1Upstream reducedMotion={reducedMotion} />
       <Zone2Process reducedMotion={reducedMotion} />
       <Zone3Clarification />

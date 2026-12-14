@@ -24,30 +24,117 @@ const PALM_TREE_COORDS: readonly [number, number, number][] = [
   [-26, 0, 24],
 ];
 
-function PalmTree({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+const FRONDS_PER_TREE = 7;
+
+/**
+ * Renders all 15 perimeter oil-palm trees (15 trunks + 105 upper fronds + 105 frond tips)
+ * in just 3 WebGL draw calls via THREE.InstancedMesh (down from 225 individual draw calls).
+ */
+function InstancedPalmTrees() {
+  const trunkRef = useRef<THREE.InstancedMesh | null>(null);
+  const upperFrondRef = useRef<THREE.InstancedMesh | null>(null);
+  const lowerFrondRef = useRef<THREE.InstancedMesh | null>(null);
+
+  const treeCount = PALM_TREE_COORDS.length;
+  const frondCount = treeCount * FRONDS_PER_TREE;
+
+  const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.26, 0.42, 6.2, 8), []);
+  const upperGeo = useMemo(() => new THREE.BoxGeometry(3.0, 0.14, 0.72), []);
+  const lowerGeo = useMemo(() => new THREE.BoxGeometry(1.4, 0.1, 0.48), []);
+
+  const trunkMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5A4634', roughness: 0.92 }), []);
+  const upperMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2E5429', roughness: 0.85 }), []);
+  const lowerMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#36622F', roughness: 0.85 }), []);
+
+  useEffect(() => {
+    const trunkMesh = trunkRef.current;
+    const upperMesh = upperFrondRef.current;
+    const lowerMesh = lowerFrondRef.current;
+    if (!trunkMesh || !upperMesh || !lowerMesh) {
+      return;
+    }
+
+    const parentMat = new THREE.Matrix4();
+    const localMat = new THREE.Matrix4();
+    const finalMat = new THREE.Matrix4();
+    const dummy = new THREE.Object3D();
+    const frondPivot = new THREE.Object3D();
+
+    let frondIdx = 0;
+    for (let i = 0; i < PALM_TREE_COORDS.length; i += 1) {
+      const pos = PALM_TREE_COORDS[i];
+      if (!pos) {
+        continue;
+      }
+      const scale = 0.9 + (i % 3) * 0.14;
+
+      // Trunk instance
+      dummy.position.set(pos[0], 3.1 * scale, pos[2]);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(scale, scale, scale);
+      dummy.updateMatrix();
+      trunkMesh.setMatrixAt(i, dummy.matrix);
+
+      // Base tree transform for fronds
+      dummy.position.set(pos[0], 6.1 * scale, pos[2]);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(scale, scale, scale);
+      dummy.updateMatrix();
+      parentMat.copy(dummy.matrix);
+
+      for (let f = 0; f < FRONDS_PER_TREE; f += 1) {
+        const yaw = (f / FRONDS_PER_TREE) * Math.PI * 2;
+
+        // Upper frond blade
+        frondPivot.position.set(0, 0, 0);
+        frondPivot.rotation.set(0, yaw, 0);
+        frondPivot.scale.set(1, 1, 1);
+        frondPivot.updateMatrix();
+
+        dummy.position.set(1.45, 0.25, 0);
+        dummy.rotation.set(0, 0, -0.35);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+
+        localMat.multiplyMatrices(frondPivot.matrix, dummy.matrix);
+        finalMat.multiplyMatrices(parentMat, localMat);
+        upperMesh.setMatrixAt(frondIdx, finalMat);
+
+        // Lower drooping frond tip
+        dummy.position.set(3.15, -0.45, 0);
+        dummy.rotation.set(0, 0, -0.78);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+
+        localMat.multiplyMatrices(frondPivot.matrix, dummy.matrix);
+        finalMat.multiplyMatrices(parentMat, localMat);
+        lowerMesh.setMatrixAt(frondIdx, finalMat);
+
+        frondIdx += 1;
+      }
+    }
+
+    trunkMesh.instanceMatrix.needsUpdate = true;
+    upperMesh.instanceMatrix.needsUpdate = true;
+    lowerMesh.instanceMatrix.needsUpdate = true;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      trunkGeo.dispose();
+      upperGeo.dispose();
+      lowerGeo.dispose();
+      trunkMat.dispose();
+      upperMat.dispose();
+      lowerMat.dispose();
+    };
+  }, [trunkGeo, upperGeo, lowerGeo, trunkMat, upperMat, lowerMat]);
+
   return (
-    <group position={position} scale={scale}>
-      {/* Textured ringed oil-palm trunk */}
-      <mesh position={[0, 3.1, 0]} castShadow>
-        <cylinderGeometry args={[0.26, 0.42, 6.2, 8]} />
-        <meshStandardMaterial color="#5A4634" roughness={0.92} />
-      </mesh>
-      {/* Spreading tropical palm fronds */}
-      {[0, 1, 2, 3, 4, 5, 6].map((idx) => {
-        const angle = (idx / 7) * Math.PI * 2;
-        return (
-          <group key={idx} position={[0, 6.1, 0]} rotation={[0, angle, 0]}>
-            <mesh position={[1.45, 0.25, 0]} rotation={[0, 0, -0.35]} castShadow>
-              <boxGeometry args={[3.0, 0.14, 0.72]} />
-              <meshStandardMaterial color="#2E5429" roughness={0.85} />
-            </mesh>
-            <mesh position={[3.15, -0.45, 0]} rotation={[0, 0, -0.78]} castShadow>
-              <boxGeometry args={[1.4, 0.1, 0.48]} />
-              <meshStandardMaterial color="#36622F" roughness={0.85} />
-            </mesh>
-          </group>
-        );
-      })}
+    <group name="instanced_palm_trees">
+      <instancedMesh ref={trunkRef} args={[trunkGeo, trunkMat, treeCount]} castShadow />
+      <instancedMesh ref={upperFrondRef} args={[upperGeo, upperMat, frondCount]} castShadow />
+      <instancedMesh ref={lowerFrondRef} args={[lowerGeo, lowerMat, frondCount]} castShadow />
     </group>
   );
 }
@@ -134,7 +221,7 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
         />
       </mesh>
 
-      {/* Subtle architectural engineering grid (more pronounced in night command mode) */}
+      {/* Subtle architectural engineering grid */}
       <Grid
         position={[0, -0.03, 0]}
         args={[160, 110]}
@@ -235,7 +322,7 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
         </mesh>
       </group>
 
-      {/* Boiler steam power house (corrugated siding + twin chimneys + steam plume) */}
+      {/* Boiler steam power house */}
       <group position={[-20, 0, -12.5]}>
         <mesh position={[0, 3.5, 0]} castShadow receiveShadow>
           <boxGeometry args={[5.8, 7, 4.6]} />
@@ -248,7 +335,6 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
             metalness={0.45}
           />
         </mesh>
-        {/* Illuminated boiler control bay windows */}
         {[-1.5, 1.5].map((wx) => (
           <mesh key={wx} position={[wx, 2.4, 2.32]}>
             <planeGeometry args={[1.3, 0.85]} />
@@ -284,11 +370,7 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
       </group>
 
       <BoilerSteamPlume reducedMotion={reducedMotion} />
-
-      {/* Perimeter tropical oil palm trees framing the factory compound */}
-      {PALM_TREE_COORDS.map((pos, idx) => (
-        <PalmTree key={idx} position={pos} scale={0.9 + (idx % 3) * 0.14} />
-      ))}
+      <InstancedPalmTrees />
     </group>
   );
 }

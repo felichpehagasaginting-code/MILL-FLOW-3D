@@ -9,19 +9,25 @@ import {
 import { evaluateTruckCycle } from '../domain/truckCycle';
 import {
   clearRemoteTankOverride,
+  resetRemoteChaos,
   syncRemoteTankOverride,
+  triggerRemoteChaos,
 } from '../services/telemetryClient';
 import type {
   AnomalyAlertMessage,
   CameraViewId,
+  ChaosScenario,
+  ChaosTriggerType,
   ConnectionMode,
   H3SummaryBucket,
   LightingMode,
+  RenderPerfStats,
   SpatialAnomaly,
   TankOverride,
   TelemetryTick,
   TruckLiveStatus,
 } from '../types/mill';
+import type { SplatCloudData } from '../utils/splatParser';
 
 const MAX_HISTORY_POINTS = 40;
 const INITIAL_TRUCK_TIME_SEC = 6.2;
@@ -47,6 +53,15 @@ interface MillStoreState {
   anomaliesPanelOpen: boolean;
   visionPipOpen: boolean;
 
+  // Phase 4: Chaos Mode, H3 3D Heatmap, Hybrid 3DGS & Perf Monitor
+  chaosPanelOpen: boolean;
+  activeChaos: ChaosScenario[];
+  h3HeatmapEnabled: boolean;
+  splatLayerEnabled: boolean;
+  customSplatCloud: SplatCloudData | null;
+  perfHudOpen: boolean;
+  perfStats: RenderPerfStats;
+
   selectView: (view: CameraViewId) => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
@@ -64,6 +79,15 @@ interface MillStoreState {
   setAnomaliesPanelOpen: (open: boolean) => void;
   toggleVisionPip: () => void;
   setVisionPipOpen: (open: boolean) => void;
+  toggleChaosPanel: () => void;
+  setChaosPanelOpen: (open: boolean) => void;
+  toggleH3Heatmap: () => void;
+  toggleSplatLayer: () => void;
+  setCustomSplatCloud: (cloud: SplatCloudData | null) => void;
+  togglePerfHud: () => void;
+  setPerfStats: (stats: RenderPerfStats) => void;
+  triggerChaos: (scenario: ChaosTriggerType) => Promise<void>;
+  resetChaos: () => Promise<void>;
   toggleTankXray: (assetId: string) => void;
   setAllTanksXray: (enabled: boolean) => void;
   setTankOverride: (assetId: string, patch: TankOverride) => void;
@@ -107,6 +131,59 @@ function buildInitialTelemetry(): {
   return { simState: state, tick: lastTick, sterilizerHistory: history };
 }
 
+function buildLocalChaosAlert(scenario: ChaosScenario, seq: number): AnomalyAlertMessage {
+  const nowIso = new Date().toISOString();
+  if (scenario === 'LOW_GRADE_TBS') {
+    return {
+      type: 'ANOMALY_ALERT',
+      id: `chaos-${seq}`,
+      numeric_id: seq,
+      asset_id: 'loading_ramp_01',
+      asset_name: 'Loading Ramp Station',
+      zone: 'ZONA_1_HULU',
+      source: 'VISION_CCTV',
+      anomaly_type: 'LOW_GRADE_TBS',
+      severity: 0.86,
+      position_3d: [-27.5, 4.0, -2.0],
+      h3_index: '8b652a48a013fff',
+      message: 'CHAOS: Batch TBS mentah 18.5% terdeteksi di Loading Ramp (OER -3.4%)',
+      detected_at: nowIso,
+    };
+  }
+  if (scenario === 'STERILIZER_DROP') {
+    return {
+      type: 'ANOMALY_ALERT',
+      id: `chaos-${seq}`,
+      numeric_id: seq,
+      asset_id: 'sterilizer_01',
+      asset_name: 'Horizontal Sterilizer #1',
+      zone: 'ZONA_2_PROSES',
+      source: 'TELEMETRY_SENSOR',
+      anomaly_type: 'PRESSURE_DROP',
+      severity: 0.9,
+      position_3d: [-14.0, 3.8, -5.5],
+      h3_index: '8b652a48a015fff',
+      message: 'CHAOS: Tekanan Sterilizer #1 anjlok mendadak ke 1.05 bar saat fase hold',
+      detected_at: nowIso,
+    };
+  }
+  return {
+    type: 'ANOMALY_ALERT',
+    id: `chaos-${seq}`,
+    numeric_id: seq,
+    asset_id: 'cpo_tank_02',
+    asset_name: 'CPO Storage Tank #2',
+    zone: 'ZONA_4_HILIR',
+    source: 'TELEMETRY_SENSOR',
+    anomaly_type: 'TANK_OVERHEAT',
+    severity: 0.94,
+    position_3d: [39.5, 10.8, -0.5],
+    h3_index: '8b652a48a01dfff',
+    message: 'CHAOS: Suhu heating coil Tangki CPO #2 mencapai 69.2 C (Ambang batas: 60 C)',
+    detected_at: nowIso,
+  };
+}
+
 const initial = buildInitialTelemetry();
 
 export const useMillStore = create<MillStoreState>((set, get) => ({
@@ -130,6 +207,14 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   anomaliesPanelOpen: false,
   visionPipOpen: false,
 
+  chaosPanelOpen: false,
+  activeChaos: [],
+  h3HeatmapEnabled: false,
+  splatLayerEnabled: false,
+  customSplatCloud: null,
+  perfHudOpen: false,
+  perfStats: { fps: 60, frameMs: 16.7, drawCalls: 0, triangles: 0 },
+
   selectView: (view) =>
     set((state) => ({
       activeView: view,
@@ -151,7 +236,6 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         ? { ...state.xrayTankIds, [assetId]: true }
         : state.xrayTankIds;
 
-      // On narrow mobile screens, close the anomalies bottom sheet so panels never stack
       const isNarrowViewport =
         typeof window !== 'undefined' && window.innerWidth < 640;
 
@@ -161,6 +245,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         xrayTankIds: nextXray,
         anomaliesPanelOpen: isNarrowViewport ? false : state.anomaliesPanelOpen,
         visionPipOpen: isNarrowViewport ? false : state.visionPipOpen,
+        chaosPanelOpen: isNarrowViewport ? false : state.chaosPanelOpen,
         cameraRequestId: state.cameraRequestId + 1,
       };
     }),
@@ -236,6 +321,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       return {
         anomaliesPanelOpen: nextOpen,
         visionPipOpen: nextOpen ? false : state.visionPipOpen,
+        chaosPanelOpen: nextOpen ? false : state.chaosPanelOpen,
         selectedAssetId: nextOpen && isNarrowViewport ? null : state.selectedAssetId,
       };
     }),
@@ -250,11 +336,107 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       return {
         visionPipOpen: nextOpen,
         anomaliesPanelOpen: nextOpen ? false : state.anomaliesPanelOpen,
+        chaosPanelOpen: nextOpen ? false : state.chaosPanelOpen,
         selectedAssetId: nextOpen && isNarrowViewport ? null : state.selectedAssetId,
       };
     }),
 
   setVisionPipOpen: (open) => set({ visionPipOpen: open }),
+
+  toggleChaosPanel: () =>
+    set((state) => {
+      const nextOpen = !state.chaosPanelOpen;
+      const isNarrowViewport =
+        typeof window !== 'undefined' && window.innerWidth < 640;
+      return {
+        chaosPanelOpen: nextOpen,
+        anomaliesPanelOpen: nextOpen ? false : state.anomaliesPanelOpen,
+        visionPipOpen: nextOpen ? false : state.visionPipOpen,
+        selectedAssetId: nextOpen && isNarrowViewport ? null : state.selectedAssetId,
+      };
+    }),
+
+  setChaosPanelOpen: (open) => set({ chaosPanelOpen: open }),
+
+  toggleH3Heatmap: () => set((state) => ({ h3HeatmapEnabled: !state.h3HeatmapEnabled })),
+
+  toggleSplatLayer: () => set((state) => ({ splatLayerEnabled: !state.splatLayerEnabled })),
+
+  setCustomSplatCloud: (cloud) =>
+    set(() => ({
+      customSplatCloud: cloud,
+      splatLayerEnabled: true,
+    })),
+
+  togglePerfHud: () => set((state) => ({ perfHudOpen: !state.perfHudOpen })),
+
+  setPerfStats: (stats) => set({ perfStats: stats }),
+
+  triggerChaos: async (scenario) => {
+    const scenariosToActivate: ChaosScenario[] =
+      scenario === 'ALL_THREE'
+        ? ['LOW_GRADE_TBS', 'STERILIZER_DROP', 'TANK_OVERHEAT']
+        : [scenario];
+
+    // Update active list & auto-enable X-Ray on CPO Tank #2 if overheat triggered
+    set((state) => {
+      const merged = Array.from(new Set([...state.activeChaos, ...scenariosToActivate]));
+      const nextXray = scenariosToActivate.includes('TANK_OVERHEAT')
+        ? { ...state.xrayTankIds, cpo_tank_02: true }
+        : state.xrayTankIds;
+      const { tick } = stepTelemetrySimulator(
+        state.simState,
+        0,
+        state.tankOverrides,
+        Date.now(),
+        merged,
+      );
+      return {
+        activeChaos: merged,
+        xrayTankIds: nextXray,
+        tick: state.connectionMode === 'live' ? state.tick : tick,
+      };
+    });
+
+    if (get().connectionMode === 'live') {
+      try {
+        const res = await triggerRemoteChaos(scenario);
+        set({ activeChaos: res.active_scenarios });
+        return;
+      } catch {
+        // Fall through to local alert emission if Go backend disconnects mid-demo
+      }
+    }
+
+    const baseId = Date.now();
+    scenariosToActivate.forEach((sc, idx) => {
+      get().pushAnomalyAlert(buildLocalChaosAlert(sc, baseId + idx));
+    });
+  },
+
+  resetChaos: async () => {
+    set((state) => {
+      const { tick } = stepTelemetrySimulator(
+        state.simState,
+        0,
+        state.tankOverrides,
+        Date.now(),
+        [],
+      );
+      return {
+        activeChaos: [],
+        tick: state.connectionMode === 'live' ? state.tick : tick,
+      };
+    });
+
+    if (get().connectionMode === 'live') {
+      try {
+        await resetRemoteChaos();
+      } catch {
+        // Ignore transient disconnect on reset
+      }
+    }
+  },
 
   toggleTankXray: (assetId) =>
     set((state) => ({
@@ -282,7 +464,13 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
           ...patch,
         },
       };
-      const { tick } = stepTelemetrySimulator(state.simState, 0, mergedOverrides);
+      const { tick } = stepTelemetrySimulator(
+        state.simState,
+        0,
+        mergedOverrides,
+        Date.now(),
+        state.activeChaos,
+      );
       return {
         tankOverrides: mergedOverrides,
         tick: state.connectionMode === 'live' ? state.tick : tick,
@@ -290,9 +478,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
     });
 
     if (get().connectionMode === 'live') {
-      void syncRemoteTankOverride(assetId, patch).catch(() => {
-        // Fallback silently if backend temporarily drops during drag
-      });
+      void syncRemoteTankOverride(assetId, patch).catch(() => {});
     }
   },
 
@@ -300,7 +486,13 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
     set((state) => {
       const nextOverrides = { ...state.tankOverrides };
       delete nextOverrides[assetId];
-      const { tick } = stepTelemetrySimulator(state.simState, 0, nextOverrides);
+      const { tick } = stepTelemetrySimulator(
+        state.simState,
+        0,
+        nextOverrides,
+        Date.now(),
+        state.activeChaos,
+      );
       return {
         tankOverrides: nextOverrides,
         tick: state.connectionMode === 'live' ? state.tick : tick,
@@ -333,6 +525,8 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         state.simState,
         dtSeconds,
         state.tankOverrides,
+        Date.now(),
+        state.activeChaos,
       );
       const pressure = tick.assets.sterilizer_01?.pressure_bar ?? 0;
       const sterilizerHistory =

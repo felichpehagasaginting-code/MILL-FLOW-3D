@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { useMillStore } from './store/useMillStore';
@@ -34,6 +34,12 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       h3Summary: [],
       anomaliesPanelOpen: false,
       visionPipOpen: false,
+      chaosPanelOpen: false,
+      activeChaos: [],
+      h3HeatmapEnabled: false,
+      splatLayerEnabled: false,
+      customSplatCloud: null,
+      perfHudOpen: false,
     });
     vi.restoreAllMocks();
     vi.spyOn(visionClient, 'checkVisionHealth').mockResolvedValue({
@@ -199,5 +205,45 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(await screen.findByText('TANK_CORROSION')).toBeInTheDocument();
     expect(useMillStore.getState().selectedAssetId).toBe('cpo_tank_02');
     expect(useMillStore.getState().anomalies[0]?.position_3d).toEqual([40.2, 11.1, -0.2]);
+  });
+
+  it('opens hidden Chaos Panel via Ctrl+Shift+C, triggers 3 faults, toggles H3/3DGS layers, and resets', async () => {
+    vi.spyOn(webglUtils, 'isWebGLAvailable').mockReturnValue(true);
+
+    render(<App />);
+
+    // Open Chaos panel with Ctrl+Shift+C
+    fireEvent.keyDown(window, { key: 'C', ctrlKey: true, shiftKey: true });
+    expect(await screen.findByText(/Chaos \/ Fault Injection/i)).toBeInTheDocument();
+
+    // Trigger all 3 crisis faults simultaneously (local fallback mode)
+    const triggerAllBtn = screen.getByRole('button', { name: /Picu 3 Krisis/i });
+    const resetAllBtn = screen.getByRole('button', { name: /Pulihkan Semua/i });
+    fireEvent.click(triggerAllBtn);
+    await waitFor(() => {
+      expect(useMillStore.getState().activeChaos).toHaveLength(3);
+      expect(resetAllBtn).not.toBeDisabled();
+    });
+
+    const stateAfter = useMillStore.getState();
+    expect(stateAfter.tick.assets.sterilizer_01?.status).toBe('CRITICAL');
+    expect(stateAfter.tick.assets.cpo_tank_02?.status).toBe('CRITICAL');
+    expect(stateAfter.anomalies.length).toBeGreaterThanOrEqual(3);
+
+    // Toggle H3 Heatmap (H), 3DGS Aerial Layer (G), and Performance HUD (P)
+    fireEvent.keyDown(window, { key: 'h' });
+    fireEvent.keyDown(window, { key: 'g' });
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(useMillStore.getState().h3HeatmapEnabled).toBe(true);
+    expect(useMillStore.getState().splatLayerEnabled).toBe(true);
+    expect(useMillStore.getState().perfHudOpen).toBe(true);
+
+    // Recover all faults cleanly
+    fireEvent.click(resetAllBtn);
+    await waitFor(() => {
+      expect(useMillStore.getState().activeChaos).toHaveLength(0);
+      expect(useMillStore.getState().tick.assets.sterilizer_01?.status).toBe('OPTIMAL');
+      expect(triggerAllBtn).not.toBeDisabled();
+    });
   });
 });

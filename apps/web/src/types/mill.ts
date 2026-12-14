@@ -10,6 +10,20 @@ export type LightingMode = 'night' | 'day';
 
 export type ConnectionMode = 'local' | 'connecting' | 'live';
 
+export type ChaosScenario =
+  | 'LOW_GRADE_TBS'
+  | 'STERILIZER_DROP'
+  | 'TANK_OVERHEAT';
+
+export type ChaosTriggerType = ChaosScenario | 'ALL_THREE';
+
+export interface RenderPerfStats {
+  fps: number;
+  frameMs: number;
+  drawCalls: number;
+  triangles: number;
+}
+
 export interface SpatialAnomaly {
   id: number;
   asset_id: string;

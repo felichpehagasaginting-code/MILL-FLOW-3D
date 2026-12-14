@@ -73,3 +73,32 @@ func TestTankOverrideTriggersCriticalStatus(t *testing.T) {
 		t.Fatalf("expected OPTIMAL after clearing override, got %s", cleared.Status)
 	}
 }
+
+func TestChaosFaultInjectionPropagatesPhysicsAndResets(t *testing.T) {
+	sim := New()
+	now := time.Now()
+	baseline := sim.Snapshot(now)
+
+	active := sim.TriggerChaos(model.ChaosAllThree)
+	if len(active) != 3 {
+		t.Fatalf("expected 3 active chaos faults, got %v", active)
+	}
+
+	chaosSnap := sim.Snapshot(now)
+	if chaosSnap.GlobalMetrics.EstimatedOERPct >= baseline.GlobalMetrics.EstimatedOERPct-2.5 {
+		t.Fatalf("expected LOW_GRADE_TBS to reduce OER significantly: base=%.2f chaos=%.2f",
+			baseline.GlobalMetrics.EstimatedOERPct, chaosSnap.GlobalMetrics.EstimatedOERPct)
+	}
+	if chaosSnap.Assets["sterilizer_01"].Status != model.StatusCritical {
+		t.Fatalf("expected sterilizer_01 CRITICAL on STERILIZER_DROP")
+	}
+	if chaosSnap.Assets["cpo_tank_02"].Status != model.StatusCritical {
+		t.Fatalf("expected cpo_tank_02 CRITICAL on TANK_OVERHEAT")
+	}
+
+	sim.ResetChaos()
+	recovered := sim.Snapshot(now)
+	if len(sim.ActiveChaos()) != 0 || recovered.Assets["sterilizer_01"].Status != model.StatusOptimal {
+		t.Fatalf("expected full recovery after ResetChaos")
+	}
+}

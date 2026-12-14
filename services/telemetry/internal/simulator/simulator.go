@@ -2,6 +2,7 @@ package simulator
 
 import (
 	"math"
+	"sort"
 	"sync"
 	"time"
 
@@ -26,6 +27,7 @@ type Simulator struct {
 	elapsedSec    float64
 	tankTons      map[string]float64
 	tankOverrides map[string]model.TankOverride
+	activeChaos   map[string]bool
 }
 
 func New() *Simulator {
@@ -37,6 +39,7 @@ func New() *Simulator {
 			"cpo_tank_03": 700.5,
 		},
 		tankOverrides: make(map[string]model.TankOverride),
+		activeChaos:   make(map[string]bool),
 	}
 }
 
@@ -133,6 +136,43 @@ func (s *Simulator) ClearTankOverride(assetID string) bool {
 	return true
 }
 
+func (s *Simulator) TriggerChaos(scenario string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if scenario == model.ChaosAllThree {
+		s.activeChaos[model.ChaosLowGradeTBS] = true
+		s.activeChaos[model.ChaosSterilizerDrop] = true
+		s.activeChaos[model.ChaosTankOverheat] = true
+	} else if model.ValidChaosScenarios[scenario] {
+		s.activeChaos[scenario] = true
+	}
+	return s.activeChaosSortedLocked()
+}
+
+func (s *Simulator) ResetChaos() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.activeChaos)
+}
+
+func (s *Simulator) ActiveChaos() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.activeChaosSortedLocked()
+}
+
+func (s *Simulator) activeChaosSortedLocked() []string {
+	out := make([]string, 0, len(s.activeChaos))
+	for k, v := range s.activeChaos {
+		if v {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (s *Simulator) Step(dtSeconds float64, now time.Time) model.TelemetryTick {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -142,6 +182,9 @@ func (s *Simulator) Step(dtSeconds float64, now time.Time) model.TelemetryTick {
 
 	tbsIntake := roundTo(45.2+math.Sin(s.elapsedSec*0.12)*2.4, 1)
 	oerPct := roundTo(21.8+math.Cos(s.elapsedSec*0.09)*0.45, 2)
+	if s.activeChaos[model.ChaosLowGradeTBS] {
+		oerPct = roundTo(math.Max(14.5, oerPct-3.4), 2)
+	}
 
 	cpoDelta := ComputeCPOMassDeltaTons(tbsIntake, oerPct, safeDt*demoRateMultiplier, oilLossesRatio)
 	s.tankTons["cpo_tank_01"] = clamp(s.tankTons["cpo_tank_01"]+cpoDelta*0.30, 200, tankCapacityTons*0.95)
@@ -157,15 +200,31 @@ func (s *Simulator) Snapshot(now time.Time) model.TelemetryTick {
 
 	tbsIntake := roundTo(45.2+math.Sin(s.elapsedSec*0.12)*2.4, 1)
 	oerPct := roundTo(21.8+math.Cos(s.elapsedSec*0.09)*0.45, 2)
+	if s.activeChaos[model.ChaosLowGradeTBS] {
+		oerPct = roundTo(math.Max(14.5, oerPct-3.4), 2)
+	}
 	return s.buildTickLocked(tbsIntake, oerPct, now)
 }
 
 func (s *Simulator) buildTickLocked(tbsIntake, oerPct float64, now time.Time) model.TelemetryTick {
 	ster1 := EvaluateTriplePeakSterilizer(s.elapsedSec, 52)
+	ster1Status := model.StatusOptimal
+	if s.activeChaos[model.ChaosSterilizerDrop] {
+		ster1.PressureBar = 1.05
+		ster1.TempC = 117.2
+		ster1.Phase = "ALERT — Sudden Pressure Drop"
+		ster1Status = model.StatusCritical
+	}
 	ster2 := EvaluateTriplePeakSterilizer(s.elapsedSec, 12)
 
 	tank1, exact1 := s.buildTankLocked("cpo_tank_01", 50.8, 2.9, 0.2, tbsIntake, oerPct)
-	tank2, exact2 := s.buildTankLocked("cpo_tank_02", 52.3, 3.1, 1.4, tbsIntake, oerPct)
+	tank2BaseTemp := 52.3
+	tank2BaseFFA := 3.1
+	if s.activeChaos[model.ChaosTankOverheat] {
+		tank2BaseTemp = 69.2
+		tank2BaseFFA = 3.25
+	}
+	tank2, exact2 := s.buildTankLocked("cpo_tank_02", tank2BaseTemp, tank2BaseFFA, 1.4, tbsIntake, oerPct)
 	tank3, exact3 := s.buildTankLocked("cpo_tank_03", 49.4, 2.8, 2.7, tbsIntake, oerPct)
 
 	totalStock := roundTo(exact1+exact2+exact3, 1)
@@ -176,6 +235,11 @@ func (s *Simulator) buildTickLocked(tbsIntake, oerPct float64, now time.Time) mo
 
 	queueTrucks := int(math.Max(1, math.Round(3+math.Sin(s.elapsedSec*0.08)*1.5)))
 	unripePct := roundTo(2.4+math.Sin(s.elapsedSec*0.14)*0.6, 1)
+	rampStatus := model.StatusOptimal
+	if s.activeChaos[model.ChaosLowGradeTBS] {
+		unripePct = 18.5
+		rampStatus = model.StatusCritical
+	}
 	rampLevel := roundTo(0.66+math.Sin(s.elapsedSec*0.07)*0.08, 2)
 	thresherRPM := roundTo(23.5+math.Sin(s.elapsedSec*0.3)*0.4, 1)
 	thresherTPH := roundTo(tbsIntake*0.94, 1)
@@ -199,13 +263,13 @@ func (s *Simulator) buildTickLocked(tbsIntake, oerPct float64, now time.Time) mo
 			QueueTrucks:   &queueTrucks,
 		},
 		"loading_ramp_01": {
-			Status:        model.StatusOptimal,
+			Status:        rampStatus,
 			ThroughputTPH: ptr(tbsIntake),
 			UnripePct:     ptr(unripePct),
 			LevelPct:      ptr(rampLevel),
 		},
 		"sterilizer_01": {
-			Status:      model.StatusOptimal,
+			Status:      ster1Status,
 			PressureBar: ptr(ster1.PressureBar),
 			TempC:       ptr(ster1.TempC),
 			FlowRate:    ptr(roundTo(1.2+ster1.PressureBar*0.45, 2)),

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { AlertTriangle, Camera, Moon, Pause, Play, RotateCcw, ScanEye, Sun } from 'lucide-react';
 import { CPO_TANK_IDS } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
@@ -17,9 +18,29 @@ export function TopBar() {
   const toggleLightingMode = useMillStore((state) => state.toggleLightingMode);
   const toggleAnomaliesPanel = useMillStore((state) => state.toggleAnomaliesPanel);
   const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
+  const toggleChaosPanel = useMillStore((state) => state.toggleChaosPanel);
   const setAllTanksXray = useMillStore((state) => state.setAllTanksXray);
   const selectView = useMillStore((state) => state.selectView);
   const resetOverview = useMillStore((state) => state.resetOverview);
+
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Triple-tap on MF badge opens hidden Chaos Panel on touch devices without keyboard
+  const handleSecretBrandTap = () => {
+    tapCountRef.current += 1;
+    if (tapTimerRef.current) {
+      clearTimeout(tapTimerRef.current);
+    }
+    if (tapCountRef.current >= 3) {
+      tapCountRef.current = 0;
+      toggleChaosPanel();
+      return;
+    }
+    tapTimerRef.current = setTimeout(() => {
+      tapCountRef.current = 0;
+    }, 650);
+  };
 
   const anyXrayActive = CPO_TANK_IDS.some((id) => Boolean(xrayTankIds[id]));
   const isNight = lightingMode === 'night';
@@ -54,15 +75,18 @@ export function TopBar() {
         {/* Brand & simulator/WS status */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <div
-              aria-hidden="true"
-              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#E5A00D]/50 bg-[#E5A00D]/15 font-mono-num text-xs font-bold text-[#E5A00D]"
+            <button
+              type="button"
+              onClick={handleSecretBrandTap}
+              aria-label="MILL-FLOW 3D"
+              title="MILL-FLOW 3D (Ctrl+Shift+C untuk Chaos Mode)"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#E5A00D]/50 bg-[#E5A00D]/15 font-mono-num text-xs font-bold text-[#E5A00D] focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
             >
               MF
               <span
                 className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-[#121820] sm:hidden ${statusDotClass}`}
               />
-            </div>
+            </button>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="whitespace-nowrap text-sm font-semibold tracking-tight text-[#EDF2F7] sm:text-base">

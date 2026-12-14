@@ -191,3 +191,45 @@ func TestTankOverrideEndpoint(t *testing.T) {
 		t.Fatalf("expected 404 Not Found for unknown tank, got %d", badRes.StatusCode)
 	}
 }
+
+func TestChaosTriggerAndResetEndpoints(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	// Invalid scenario -> 400
+	bad, err := http.Post(ts.URL+"/api/chaos/trigger", "application/json", bytes.NewBufferString(`{"scenario":"EXPLODE"}`))
+	if err != nil {
+		t.Fatalf("POST invalid chaos failed: %v", err)
+	}
+	defer func() { _ = bad.Body.Close() }()
+	if bad.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid chaos scenario, got %d", bad.StatusCode)
+	}
+
+	// Trigger ALL_THREE -> 200 with 3 active scenarios and 3 created alerts
+	res, err := http.Post(ts.URL+"/api/chaos/trigger", "application/json", bytes.NewBufferString(`{"scenario":"ALL_THREE"}`))
+	if err != nil {
+		t.Fatalf("POST ALL_THREE failed: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", res.StatusCode)
+	}
+	var statusBody model.ChaosStatusResponse
+	if err := json.NewDecoder(res.Body).Decode(&statusBody); err != nil {
+		t.Fatalf("decode chaos response failed: %v", err)
+	}
+	if len(statusBody.ActiveScenarios) != 3 || len(statusBody.TriggeredAlerts) != 3 {
+		t.Fatalf("expected 3 scenarios and 3 alerts, got %+v", statusBody)
+	}
+
+	// Reset -> 200 with 0 active scenarios
+	resetRes, err := http.Post(ts.URL+"/api/chaos/reset", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST chaos reset failed: %v", err)
+	}
+	defer func() { _ = resetRes.Body.Close() }()
+	if resetRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK on reset, got %d", resetRes.StatusCode)
+	}
+}

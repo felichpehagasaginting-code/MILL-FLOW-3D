@@ -94,9 +94,10 @@ export function EmptySelectionHint() {
   const selectedAssetId = useMillStore((state) => state.selectedAssetId);
   const anomaliesPanelOpen = useMillStore((state) => state.anomaliesPanelOpen);
   const visionPipOpen = useMillStore((state) => state.visionPipOpen);
+  const chaosPanelOpen = useMillStore((state) => state.chaosPanelOpen);
   const selectAsset = useMillStore((state) => state.selectAsset);
 
-  if (selectedAssetId || anomaliesPanelOpen || visionPipOpen) {
+  if (selectedAssetId || anomaliesPanelOpen || visionPipOpen || chaosPanelOpen) {
     return null;
   }
 
