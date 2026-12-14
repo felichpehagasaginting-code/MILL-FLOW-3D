@@ -117,10 +117,122 @@ class OpenCvDefectDetector(VisionDetector):
         return detections[:3]
 
 
+NMS_IOU_THRESHOLD = 0.45
+
+
+def letterbox_resize(
+    frame_bgr: np.ndarray,
+    target_size: int = 640,
+    pad_color: tuple[int, int, int] = (114, 114, 114),
+) -> tuple[np.ndarray, float, float, float]:
+    """Resizes an image preserving aspect ratio using Ultralytics-style symmetric letterbox."""
+    orig_h, orig_w = frame_bgr.shape[:2]
+    ratio = min(target_size / float(orig_w), target_size / float(orig_h))
+    new_w = max(1, int(round(orig_w * ratio)))
+    new_h = max(1, int(round(orig_h * ratio)))
+
+    resized = cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+    pad_w = target_size - new_w
+    pad_h = target_size - new_h
+    pad_left = pad_w // 2
+    pad_top = pad_h // 2
+    pad_right = pad_w - pad_left
+    pad_bottom = pad_h - pad_top
+
+    padded = cv2.copyMakeBorder(
+        resized,
+        pad_top,
+        pad_bottom,
+        pad_left,
+        pad_right,
+        cv2.BORDER_CONSTANT,
+        value=pad_color,
+    )
+    return padded, ratio, float(pad_left), float(pad_top)
+
+
+def decode_yolo_predictions(
+    raw_output: np.ndarray,
+    orig_w: int,
+    orig_h: int,
+    ratio: float,
+    pad_x: float,
+    pad_y: float,
+    class_map: dict[int, tuple[AnomalyLabel, str]],
+    conf_threshold: float = CONFIDENCE_THRESHOLD,
+    iou_threshold: float = NMS_IOU_THRESHOLD,
+    max_detections: int = 5,
+) -> list[Detection2D]:
+    """Decodes raw YOLOv8 ONNX tensor, reverses letterbox padding, and applies class-aware NMS."""
+    arr = np.asarray(raw_output)
+    if arr.ndim == 3:
+        preds = arr[0]
+    elif arr.ndim == 2:
+        preds = arr
+    else:
+        return []
+
+    expected_channels = 4 + len(class_map)
+    # YOLOv8 ONNX exports (4 + num_classes, num_anchors) -> transpose to (num_anchors, 4 + C)
+    if preds.shape[0] == expected_channels and preds.shape[1] != expected_channels:
+        preds = preds.T
+    elif preds.shape[1] != expected_channels and preds.shape[0] < preds.shape[1]:
+        preds = preds.T
+
+    candidates_by_class: dict[int, list[tuple[list[int], float]]] = {}
+    safe_ratio = max(1e-6, ratio)
+
+    for row in preds:
+        if len(row) < 5:
+            continue
+        class_scores = row[4:]
+        cls_id = int(np.argmax(class_scores))
+        conf = float(class_scores[cls_id])
+        if conf < conf_threshold or cls_id not in class_map:
+            continue
+
+        cx, cy, bw, bh = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+        x1 = max(0.0, min(float(orig_w - 1), (cx - bw / 2.0 - pad_x) / safe_ratio))
+        y1 = max(0.0, min(float(orig_h - 1), (cy - bh / 2.0 - pad_y) / safe_ratio))
+        x2 = max(x1 + 1.0, min(float(orig_w), (cx + bw / 2.0 - pad_x) / safe_ratio))
+        y2 = max(y1 + 1.0, min(float(orig_h), (cy + bh / 2.0 - pad_y) / safe_ratio))
+
+        box = [
+            int(round(x1)),
+            int(round(y1)),
+            max(1, int(round(x2 - x1))),
+            max(1, int(round(y2 - y1))),
+        ]
+        candidates_by_class.setdefault(cls_id, []).append((box, min(1.0, conf)))
+
+    detections: list[Detection2D] = []
+    for cls_id, entries in candidates_by_class.items():
+        boxes = [e[0] for e in entries]
+        scores = [e[1] for e in entries]
+        keep = cv2.dnn.NMSBoxes(boxes, scores, conf_threshold, iou_threshold)
+        if len(keep) == 0:
+            continue
+        keep_indices = np.asarray(keep).reshape(-1).tolist()
+        label, msg = class_map[cls_id]
+        for idx in keep_indices:
+            bx, by, bw, bh = boxes[idx]
+            detections.append(
+                Detection2D(
+                    bbox_2d=(bx, by, bw, bh),
+                    label=label,
+                    confidence=round(scores[idx], 2),
+                    message=msg,
+                )
+            )
+
+    detections.sort(key=lambda d: d.confidence, reverse=True)
+    return detections[:max_detections]
+
+
 class OnnxYoloDetector(VisionDetector):
     """
     Production ONNX Runtime detector ready for YOLOv8/ONNX exported weights via VISION_MODEL_PATH.
-    Falls back cleanly if the model file is not present when using create_detector().
+    Applies aspect-ratio-preserving letterbox resize and class-aware NMS before backprojection.
     """
 
     CLASS_MAP: dict[int, tuple[AnomalyLabel, str]] = {
@@ -143,46 +255,20 @@ class OnnxYoloDetector(VisionDetector):
     def detect(self, frame_bgr: np.ndarray, camera_id: CameraId) -> list[Detection2D]:
         del camera_id
         orig_h, orig_w = frame_bgr.shape[:2]
-        resized = cv2.resize(frame_bgr, (self._input_size, self._input_size))
-        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        padded, ratio, pad_x, pad_y = letterbox_resize(frame_bgr, self._input_size)
+        rgb = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
         blob = np.transpose(rgb, (2, 0, 1))[None, ...]
 
         outputs = self._session.run(None, {self._input_name: blob})
-        preds = np.squeeze(outputs[0])
-        if preds.ndim != 2:
-            return []
-        if preds.shape[0] < preds.shape[1]:
-            preds = preds.T
-
-        detections: list[Detection2D] = []
-        scale_x = orig_w / float(self._input_size)
-        scale_y = orig_h / float(self._input_size)
-
-        for row in preds:
-            if len(row) < 5:
-                continue
-            class_scores = row[4:]
-            cls_id = int(np.argmax(class_scores))
-            conf = float(class_scores[cls_id])
-            if conf < CONFIDENCE_THRESHOLD or cls_id not in self.CLASS_MAP:
-                continue
-            cx, cy, bw, bh = row[:4]
-            x = max(0, int((cx - bw / 2.0) * scale_x))
-            y = max(0, int((cy - bh / 2.0) * scale_y))
-            w = max(1, int(bw * scale_x))
-            h = max(1, int(bh * scale_y))
-            label, msg = self.CLASS_MAP[cls_id]
-            detections.append(
-                Detection2D(
-                    bbox_2d=(x, y, w, h),
-                    label=label,
-                    confidence=round(min(1.0, conf), 2),
-                    message=msg,
-                )
-            )
-
-        detections.sort(key=lambda d: d.confidence, reverse=True)
-        return detections[:5]
+        return decode_yolo_predictions(
+            raw_output=np.asarray(outputs[0]),
+            orig_w=orig_w,
+            orig_h=orig_h,
+            ratio=ratio,
+            pad_x=pad_x,
+            pad_y=pad_y,
+            class_map=self.CLASS_MAP,
+        )
 
 
 def create_detector() -> VisionDetector:

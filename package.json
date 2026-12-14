@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "pnpm --filter @mill-flow/web dev",
+    "dev:all": "python scripts/dev.py",
     "build": "pnpm --filter @mill-flow/web build",
     "lint": "pnpm --filter @mill-flow/web lint",
     "typecheck": "pnpm --filter @mill-flow/web typecheck",
