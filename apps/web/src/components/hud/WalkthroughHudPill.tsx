@@ -38,6 +38,9 @@ export function WalkthroughHudPill() {
   const surface = useMillStore((state) => state.walkthroughSurface);
   const zoneLabel = useMillStore((state) => state.walkthroughZoneLabel);
   const pointerLocked = useMillStore((state) => state.pointerLocked);
+  const nearbyTelemetry = useMillStore((state) =>
+    state.nearbyAssetId ? state.tick.assets[state.nearbyAssetId] : undefined,
+  );
 
   const setCameraMode = useMillStore((state) => state.setCameraMode);
   const togglePerspective = useMillStore((state) => state.toggleWalkthroughPerspective);
@@ -68,19 +71,32 @@ export function WalkthroughHudPill() {
         </div>
       )}
 
-      {/* Proximity Asset Inspection Prompt ([E]) */}
+      {/* Proximity Asset Inspection Prompt ([E]) + Mini 1st-Person Field Tablet Card */}
       {nearbyAsset && (
         <div className="pointer-events-none fixed bottom-[9.2rem] left-1/2 z-20 -translate-x-1/2 px-3">
           <button
             type="button"
             onClick={() => selectAsset(nearbyAsset.asset_id)}
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-lg border border-[#E5A00D]/80 bg-[#121820]/96 px-3.5 py-2 text-xs font-medium text-[#EDF2F7] shadow-xl transition-colors hover:bg-[#1B2430] focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
+            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-lg border border-[#E5A00D]/80 bg-[#121820]/96 px-3.5 py-2 text-xs font-medium text-[#EDF2F7] shadow-xl transition-colors hover:bg-[#1B2430] focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
           >
             <ScanEye className="h-4 w-4 text-[#E5A00D]" aria-hidden="true" />
             <kbd className="rounded bg-[#E5A00D] px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[#0B0F14]">
               E
             </kbd>
             <span className="whitespace-nowrap">Inspeksi · {nearbyAsset.name}</span>
+            {nearbyTelemetry && (
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono-num text-[10px] font-semibold ${
+                  nearbyTelemetry.status === 'CRITICAL'
+                    ? 'bg-[#E5484D]/20 text-[#FCA5A5]'
+                    : nearbyTelemetry.status === 'WARNING'
+                      ? 'bg-[#E5A00D]/20 text-[#FCD34D]'
+                      : 'bg-[#2BB673]/20 text-[#86EFAC]'
+                }`}
+              >
+                {nearbyTelemetry.status}
+              </span>
+            )}
           </button>
         </div>
       )}
