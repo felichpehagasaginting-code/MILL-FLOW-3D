@@ -38,13 +38,13 @@ export function ZoneDock() {
       aria-label="Navigasi zona dan layer spasial"
       className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pt-2 sm:px-4"
     >
-      <div className="pointer-events-auto mx-auto max-w-[1360px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
-        <div className="thin-scroll flex items-center gap-1.5 overflow-x-auto">
+      <div className="pointer-events-auto mx-auto max-w-[1408px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
+        <div className="thin-scroll flex items-center gap-1 overflow-x-auto">
           <button
             type="button"
             onClick={() => selectView('OVERVIEW')}
             aria-current={activeView === 'OVERVIEW' && !selectedAssetId ? 'page' : undefined}
-            className={`inline-flex h-11 shrink-0 items-center gap-2 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               activeView === 'OVERVIEW' && !selectedAssetId
                 ? 'bg-[#E5A00D] text-[#0B0F14]'
                 : 'bg-[#18212C] text-[#EDF2F7] hover:bg-[#1F2B3A]'
@@ -71,7 +71,7 @@ export function ZoneDock() {
                 type="button"
                 onClick={() => selectView(zone.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`inline-flex h-11 shrink-0 items-center gap-2 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+                className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
                   isActive
                     ? 'border border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
                     : 'border border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155] hover:bg-[#1F2B3A]'
@@ -97,7 +97,7 @@ export function ZoneDock() {
             onClick={toggleH3Heatmap}
             aria-pressed={h3HeatmapEnabled}
             title="Overlay Heatmap Heksagonal H3 (tombol H)"
-            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               h3HeatmapEnabled
                 ? 'border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
                 : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
@@ -115,7 +115,7 @@ export function ZoneDock() {
             onClick={toggleSplatLayer}
             aria-pressed={splatLayerEnabled}
             title="Layer Hybrid 3DGS Aerial Terrain (tombol G)"
-            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               splatLayerEnabled
                 ? 'border-[#2BB673] bg-[#2BB673]/15 text-[#2BB673]'
                 : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
@@ -134,7 +134,7 @@ export function ZoneDock() {
             onClick={toggleAnalyticsPanel}
             aria-pressed={analyticsPanelOpen}
             title="Analitik Shift, Grafik Tren & Time-Replay (tombol L)"
-            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               analyticsPanelOpen
                 ? 'border-[#7CC4FA] bg-[#7CC4FA]/15 text-[#7CC4FA]'
                 : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
@@ -153,7 +153,7 @@ export function ZoneDock() {
             onClick={toggleCameraMode}
             aria-pressed={cameraMode === 'walkthrough'}
             title="Mode Jalan Kaki / Walkthrough (tombol F)"
-            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               cameraMode === 'walkthrough'
                 ? 'border-[#2BB673] bg-[#2BB673]/15 text-[#2BB673]'
                 : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
@@ -172,7 +172,7 @@ export function ZoneDock() {
             onClick={() => (demoTourActive ? stopDemoTour() : startDemoTour())}
             aria-pressed={demoTourActive}
             title="Tur Demo Otomatis 8 Babak (tombol T)"
-            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               demoTourActive
                 ? 'border-[#E5A00D] bg-[#E5A00D]/20 text-[#E5A00D]'
                 : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'

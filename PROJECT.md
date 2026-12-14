@@ -7,11 +7,11 @@ Stack dan versi:
 - Database & Infra (`docker-compose.yml`, `infra/postgres`): PostgreSQL 16 + PostGIS 3.4 + `postgresql-16-h3` (`h3-pg`), Redis 7 (dev lokal memakai `MemoryStore` fallback tanpa Docker).
 Command: install=pnpm install | dev=pnpm run dev:all | check_all=python scripts/check.py --all
 Struktur folder penting:
-- `apps/web/` — Aplikasi frontend 3D Spatial Command Center (4 zona, mode Siang/Malam, menara lampu, tekstur PBR, truk TBS animasi, X-Ray shader, WebSocket client, drawer Anomali Spasial & H3, PiP Vision Feed, Exact 3D Spatial Pins, Chaos Demo Panel, H3 Hexagonal 3D Heatmap, Hybrid 3DGS Splat Layer, Performance HUD)
+- `apps/web/` — Aplikasi frontend 3D Spatial Command Center (4 zona, 4 profil waktu Pagi/Siang/Senja/Malam + Sky Dome GLSL + Hujan Tropis, kolam IPAL shader, rangka baja & tangga spiral, lori sterilizer, truk tangki CPO, perimeter & pos satpam, kinematika mesin, Drone 3D otonom, efek fisik krisis, contact shadows, mode Jalan Kaki FPV `F`, Pengaturan Grafis `Q`, Analitik Shift & Replay `L`, Tur Demo `T`, X-Ray shader, H3 Heatmap, Hybrid 3DGS)
 - `services/telemetry/` — Backend Go (`cmd/server`, `internal/*`, `migrations/`, termasuk Chaos Controller API)
 - `services/vision/` — Python Vision Worker (`app/cameras.py`, `app/backprojection.py`, `app/detector.py`, `app/synth_frames.py`, `app/bridge.py`, `app/main.py`, `tests/`)
 - `infra/postgres/` — Dockerfile PostgreSQL 16 + PostGIS + `h3-pg`
-- `docs/` — Spesifikasi Fase 1 (`spec.md`), Fase 2 (`spec-phase-2.md`), Fase 3 (`spec-phase-3.md`), Fase 4 (`spec-phase-4.md`), Fase 5 (`spec-phase-5.md`)
+- `docs/` — Spesifikasi Fase 1 (`spec.md`), Fase 2 (`spec-phase-2.md`), Fase 3 (`spec-phase-3.md`), Fase 4 (`spec-phase-4.md`), Fase 5 (`spec-phase-5.md`), Fase 6 (`spec-phase-6.md`)
 - `scripts/check.py`, `.githooks/pre-commit`, `.github/workflows/ci.yml` — Secret scan & CI multi-stack (Node + Go + Python)
 Keputusan penting (dan alasannya):
 - Nama resmi produk dan workspace: `MILL-FLOW 3D`.

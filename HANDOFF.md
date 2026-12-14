@@ -1,11 +1,11 @@
 # Handoff
-Task: Fase 5 — 14 Comprehensive Upgrades + Granular Graphics Settings Engine (MILL-FLOW 3D)
-Branch: feat/phase-5-full-upgrade (5 verified checkpoint commits: Wave 1 - Wave 5)
+Task: Fase 6 — Realisme 3D Lanjutan (10 Upgrade Visual & Imersi MILL-FLOW 3D)
+Branch: feat/phase-6-3d-realism (5 verified checkpoint commits: Wave A–D + ZoneDock/Docs)
 Selesai:
-- Wave 1 (#1, #2, #3, #9): Migrasi `0003_anomaly_position_3d` + `PostgresStore` exact `position_3d`, `PATCH /api/anomalies/{id}/resolve` + auto-clear `CHAOS:` + UI tombol Selesai, multi-tab WS handshake (`CHAOS_STATE`, `TANK_OVERRIDES_STATE`), optional `MILLFLOW_API_KEY`, HTTP security headers, dan eviction `ipRateLimiter`.
-- Wave 2 (#4, #7): YOLOv8 ONNX `letterbox_resize` + `cv2.dnn.NMSBoxes` (`test_onnx_postprocess.py`), orkestrator lokal 1 perintah `pnpm run dev:all` (`scripts/dev.py` dengan auto-fallback port 8080) + `.env.example`.
-- Wave 3 (#5, #8, #10, #12): Instancing penuh lampu sorot/lampu jalan/TBS jatuh/konveyor/ban truk antrean/asap boiler/20-partikel uap sterilizer, panel Pengaturan Grafis (`Q`: Preset Smooth/Medium/High/Ultra + HDR/Bloom/Shadows/Particles/IBL/HiDPI), Critical Alert Toast + Web Audio API opsional, dan Tur Demo Otomatis 8 babak (`T`).
-- Wave 4 (#11): Go Ring-Buffer Historian (`GET /api/telemetry/history`), `ShiftAnalyticsDrawer` (`L`) dengan 4 grafik SVG tren, Time-Travel 3D Replay Scrubber, Export CSV (UTF-8 BOM) & Cetak/PDF.
-- Wave 5 (#13, #14, #15): Redis Pub/Sub & latest tick cache (`internal/bus`), `docker-compose.yml` Redis profiles, adapter MQTT/SCADA (`internal/provider`) + georeferensi dinamis `MILL_ORIGIN_LAT/LON/ALT`, multi-stage production Dockerfiles, dan CI upgrade (`go test -race`, PostGIS integration, Playwright E2E).
+- Wave A (#1, #4, #6): Dynamic Atmospheric Sky Dome GLSL (`morning`/`day`/`sunset`/`night` + awan + bintang), Tropical Rain 850-streak instanced (`R`), GLSL IPAL Effluent Pond Water + 2 surface aerators, Full PBR Roughness Maps & wet specular sheen saat hujan.
+- Wave B (#2, #3, #8): Rangka baja portal & roof trusses Zona 2–3, tangga spiral + yellow handrails pada Tangki CPO #1–#3, catwalk operator, animasi Lori buah Sterilizer, Truk Tangki CPO Ekspor + loading arm, pagar keliling instanced, Pos Satpam + palang otomatis, dan monumen backlit `"MILL-FLOW 3D"`.
+- Wave C (#5, #7, #9): Kinematika drum Thresher live RPM, motor Digester, kipas CST, industrial stack lights 3-warna, Drone Inspeksi 3D otonom dengan frustum laser auto-lock target anomali, serta efek fisik krisis (thermal shimmer + 2 rotary red bundwall beacons pada Tank #2 Overheat, semburan uap samping pada Sterilizer Pressure Drop, swap tekstur TBS mentah pada Low-Grade TBS).
+- Wave D (#10): Instanced Ground Contact Shadows (AO decals aktif bahkan saat dynamic shadow dimatikan) + First-Person Walkthrough Mode (`F`, WASD/Arrows + drag-look + E/C elevation + `WalkthroughHudPill`), serta optimasi lebar `ZoneDock` agar semua 10 tombol muat penuh di `1440px`.
+- Verifikasi: `python scripts/check.py --all` 100% lolos (ESLint, TypeScript, 21 Vitest, Vite 8 build, Go vet/test/build, Ruff, 11 Pytest, secret scan) + Live Playwright E2E `1440px` & `375px` (`CONSOLE_ERRORS=0`, `PAGE_ERRORS=0`, `DESKTOP_OVERFLOW=False`, `MOBILE_OVERFLOW=False`).
 Langkah berikutnya:
-- Merge `feat/phase-5-full-upgrade` ke `main` dan push ke GitHub setelah user menyetujui.
+- Merge `feat/phase-6-3d-realism` ke `main` dan push ke GitHub setelah user menyetujui.
