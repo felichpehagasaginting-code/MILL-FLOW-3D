@@ -35,7 +35,7 @@ export function ZoneDock() {
       aria-label="Navigasi zona dan layer spasial"
       className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pt-2 sm:px-4"
     >
-      <div className="pointer-events-auto mx-auto max-w-[1160px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
+      <div className="pointer-events-auto mx-auto max-w-[1360px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
         <div className="thin-scroll flex items-center gap-1.5 overflow-x-auto">
           <button
             type="button"
