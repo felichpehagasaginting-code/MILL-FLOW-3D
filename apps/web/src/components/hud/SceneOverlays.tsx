@@ -98,6 +98,7 @@ export function EmptySelectionHint() {
   const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
   const analyticsPanelOpen = useMillStore((state) => state.analyticsPanelOpen);
   const demoTourActive = useMillStore((state) => state.demoTourActive);
+  const cameraMode = useMillStore((state) => state.cameraMode);
   const selectAsset = useMillStore((state) => state.selectAsset);
 
   if (
@@ -107,7 +108,8 @@ export function EmptySelectionHint() {
     chaosPanelOpen ||
     graphicsPanelOpen ||
     analyticsPanelOpen ||
-    demoTourActive
+    demoTourActive ||
+    cameraMode === 'walkthrough'
   ) {
     return null;
   }

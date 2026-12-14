@@ -15,6 +15,7 @@ import {
 } from './components/hud/SceneOverlays';
 import { TopBar } from './components/hud/TopBar';
 import { VisionPipPanel } from './components/hud/VisionPipPanel';
+import { WalkthroughHudPill } from './components/hud/WalkthroughHudPill';
 import { ZoneDock } from './components/hud/ZoneDock';
 import { MillScene } from './components/scene/MillScene';
 import { ASSET_MAP, MILL_ZONES } from './domain/millAssets';
@@ -130,6 +131,11 @@ export function App() {
         return;
       }
 
+      if (event.key === 'f' || event.key === 'F') {
+        store.toggleCameraMode();
+        return;
+      }
+
       if (event.key === 'r' || event.key === 'R') {
         store.toggleWeatherMode();
         return;
@@ -190,7 +196,9 @@ export function App() {
       }
 
       if (event.key === 'Escape') {
-        if (store.demoTourActive) {
+        if (store.cameraMode === 'walkthrough') {
+          store.setCameraMode('orbit');
+        } else if (store.demoTourActive) {
           store.stopDemoTour();
         } else if (store.graphicsPanelOpen) {
           store.setGraphicsPanelOpen(false);
@@ -255,6 +263,7 @@ export function App() {
       <ChaosPanel />
       <GraphicsSettingsPanel />
       <DemoTourBanner />
+      <WalkthroughHudPill />
       <EmptySelectionHint />
       <PerformanceHud />
       <AssetInspector />

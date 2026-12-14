@@ -3,6 +3,7 @@ import {
   Camera,
   Compass,
   Factory,
+  Footprints,
   Hexagon,
   Layers,
   Presentation,
@@ -20,6 +21,7 @@ export function ZoneDock() {
   const demoTourActive = useMillStore((state) => state.demoTourActive);
   const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
   const analyticsPanelOpen = useMillStore((state) => state.analyticsPanelOpen);
+  const cameraMode = useMillStore((state) => state.cameraMode);
 
   const selectView = useMillStore((state) => state.selectView);
   const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
@@ -29,6 +31,7 @@ export function ZoneDock() {
   const stopDemoTour = useMillStore((state) => state.stopDemoTour);
   const toggleGraphicsPanel = useMillStore((state) => state.toggleGraphicsPanel);
   const toggleAnalyticsPanel = useMillStore((state) => state.toggleAnalyticsPanel);
+  const toggleCameraMode = useMillStore((state) => state.toggleCameraMode);
 
   return (
     <nav
@@ -141,6 +144,25 @@ export function ZoneDock() {
             <span className="whitespace-nowrap">Laporan</span>
             <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
               L
+            </kbd>
+          </button>
+
+          {/* First-Person / Drone Walkthrough Mode (F) */}
+          <button
+            type="button"
+            onClick={toggleCameraMode}
+            aria-pressed={cameraMode === 'walkthrough'}
+            title="Mode Jalan Kaki / Walkthrough (tombol F)"
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              cameraMode === 'walkthrough'
+                ? 'border-[#2BB673] bg-[#2BB673]/15 text-[#2BB673]'
+                : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
+            }`}
+          >
+            <Footprints className="h-3.5 w-3.5 text-[#2BB673]" aria-hidden="true" />
+            <span className="whitespace-nowrap">Jalan Kaki</span>
+            <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
+              F
             </kbd>
           </button>
 

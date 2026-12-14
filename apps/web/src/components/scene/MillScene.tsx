@@ -9,6 +9,7 @@ import { CameraRig } from './CameraRig';
 import { CrisisFxLayer } from './CrisisFxLayer';
 import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
+import { GroundContactShadows } from './GroundContactShadows';
 import { H3HeatmapLayer } from './H3HeatmapLayer';
 import { InspectionDrone3D } from './InspectionDrone3D';
 import { MillArchitecture } from './MillArchitecture';
@@ -154,6 +155,7 @@ export function MillScene({
       <CameraRig reducedMotion={reducedMotion} />
 
       <MillEnvironment reducedMotion={reducedMotion} />
+      <GroundContactShadows />
       <MillArchitecture />
       <MillPerimeter />
       <AerialSplatLayer />

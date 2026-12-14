@@ -27,6 +27,7 @@ import {
 } from '../services/telemetryClient';
 import type {
   AnomalyAlertMessage,
+  CameraControlMode,
   CameraViewId,
   ChaosScenario,
   ChaosTriggerType,
@@ -51,6 +52,7 @@ const INITIAL_TRUCK_TIME_SEC = 6.2;
 
 interface MillStoreState {
   activeView: CameraViewId;
+  cameraMode: CameraControlMode;
   selectedAssetId: string | null;
   hoveredAssetId: string | null;
   lightingMode: LightingMode;
@@ -96,6 +98,8 @@ interface MillStoreState {
   replayIndex: number | null;
 
   selectView: (view: CameraViewId) => void;
+  setCameraMode: (mode: CameraControlMode) => void;
+  toggleCameraMode: () => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
   setLightingMode: (mode: LightingMode) => void;
@@ -278,6 +282,7 @@ const initial = buildInitialTelemetry();
 
 export const useMillStore = create<MillStoreState>((set, get) => ({
   activeView: 'OVERVIEW',
+  cameraMode: 'orbit',
   selectedAssetId: null,
   hoveredAssetId: null,
   lightingMode: 'night',
@@ -322,9 +327,27 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   selectView: (view) =>
     set((state) => ({
       activeView: view,
+      cameraMode: 'orbit',
       selectedAssetId: null,
       cameraRequestId: state.cameraRequestId + 1,
     })),
+
+  setCameraMode: (cameraMode) =>
+    set((state) => ({
+      cameraMode,
+      selectedAssetId: cameraMode === 'walkthrough' ? null : state.selectedAssetId,
+      cameraRequestId: cameraMode === 'orbit' ? state.cameraRequestId + 1 : state.cameraRequestId,
+    })),
+
+  toggleCameraMode: () =>
+    set((state) => {
+      const next: CameraControlMode = state.cameraMode === 'orbit' ? 'walkthrough' : 'orbit';
+      return {
+        cameraMode: next,
+        selectedAssetId: next === 'walkthrough' ? null : state.selectedAssetId,
+        cameraRequestId: next === 'orbit' ? state.cameraRequestId + 1 : state.cameraRequestId,
+      };
+    }),
 
   selectAsset: (assetId) =>
     set((state) => {
@@ -346,6 +369,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       return {
         selectedAssetId: assetId,
         activeView: asset.zone,
+        cameraMode: 'orbit',
         xrayTankIds: nextXray,
         anomaliesPanelOpen: isNarrowViewport ? false : state.anomaliesPanelOpen,
         visionPipOpen: isNarrowViewport ? false : state.visionPipOpen,
@@ -875,6 +899,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   resetOverview: () =>
     set((state) => ({
       activeView: 'OVERVIEW',
+      cameraMode: 'orbit',
       selectedAssetId: null,
       cameraRequestId: state.cameraRequestId + 1,
     })),

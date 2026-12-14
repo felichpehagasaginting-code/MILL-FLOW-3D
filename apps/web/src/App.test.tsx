@@ -25,6 +25,9 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       selectedAssetId: null,
       hoveredAssetId: null,
       lightingMode: 'night',
+      skyTime: 'night',
+      weatherMode: 'clear',
+      cameraMode: 'orbit',
       connectionMode: 'local',
       xrayTankIds: {},
       tankOverrides: {},
@@ -322,5 +325,14 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(useMillStore.getState().replayIndex).toBe(2);
     fireEvent.click(screen.getByRole('button', { name: /Kembali ke Live/i }));
     expect(useMillStore.getState().replayIndex).toBeNull();
+
+    // Test Sky Time (Senja), Tropical Rain (R), and Walkthrough Mode (F)
+    fireEvent.keyDown(window, { key: 'r' });
+    expect(useMillStore.getState().weatherMode).toBe('rain');
+    fireEvent.keyDown(window, { key: 'f' });
+    expect(useMillStore.getState().cameraMode).toBe('walkthrough');
+    expect(await screen.findByText(/WASD gerak/i)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useMillStore.getState().cameraMode).toBe('orbit');
   });
 });
