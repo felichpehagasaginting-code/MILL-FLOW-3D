@@ -9,7 +9,9 @@ import { CameraRig } from './CameraRig';
 import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
 import { H3HeatmapLayer } from './H3HeatmapLayer';
+import { MillArchitecture } from './MillArchitecture';
 import { MillEnvironment } from './MillEnvironment';
+import { MillPerimeter } from './MillPerimeter';
 import { SkyAndWeatherLayer } from './SkyAndWeatherLayer';
 import { SpatialAnomalyBeacons } from './SpatialAnomalyBeacons';
 import { Zone1Upstream } from './Zone1Upstream';
@@ -150,6 +152,8 @@ export function MillScene({
       <CameraRig reducedMotion={reducedMotion} />
 
       <MillEnvironment reducedMotion={reducedMotion} />
+      <MillArchitecture />
+      <MillPerimeter />
       <AerialSplatLayer />
       <H3HeatmapLayer reducedMotion={reducedMotion} />
       <Zone1Upstream reducedMotion={reducedMotion} />

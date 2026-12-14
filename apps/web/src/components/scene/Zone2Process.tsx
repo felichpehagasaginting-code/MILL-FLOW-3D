@@ -336,6 +336,63 @@ export function Zone2Process({ reducedMotion }: { reducedMotion: boolean }) {
           <meshStandardMaterial color="#D9910A" roughness={0.42} metalness={0.38} />
         </mesh>
       </InteractiveAsset>
+
+      {/* Rail-guided FFB Fruit Cages (Lori) shuttling along Sterilizer tracks */}
+      <SterilizerFruitCages reducedMotion={reducedMotion} />
+    </group>
+  );
+}
+
+function SterilizerFruitCages({ reducedMotion }: { reducedMotion: boolean }) {
+  const textures = getMillTextures();
+  const cage1Ref = useRef<THREE.Group | null>(null);
+  const cage2Ref = useRef<THREE.Group | null>(null);
+
+  useFrame(({ clock }) => {
+    const isPaused = useMillStore.getState().isPaused;
+    if (isPaused || reducedMotion) {
+      return;
+    }
+    const t = clock.getElapsedTime();
+    if (cage1Ref.current) {
+      cage1Ref.current.position.x = -19.8 + Math.sin(t * 0.42) * 1.35;
+    }
+    if (cage2Ref.current) {
+      cage2Ref.current.position.x = -19.8 + Math.sin(t * 0.36 + 2.1) * 1.35;
+    }
+  });
+
+  return (
+    <group name="sterilizer_fruit_cages">
+      {[
+        { ref: cage1Ref, z: -5.5 },
+        { ref: cage2Ref, z: 5.5 },
+      ].map(({ ref, z }) => (
+        <group key={z} ref={ref} position={[-19.8, 0.14, z]}>
+          <mesh position={[0, 0.62, 0]}>
+            <boxGeometry args={[2.1, 0.96, 1.32]} />
+            <meshStandardMaterial
+              map={textures.steelPlateMap}
+              color="#526478"
+              roughness={0.58}
+              metalness={0.62}
+            />
+          </mesh>
+          <mesh position={[0, 1.14, 0]}>
+            <boxGeometry args={[1.9, 0.36, 1.15]} />
+            <meshStandardMaterial
+              map={textures.tbsFruitMap}
+              bumpMap={textures.tbsFruitBump}
+              bumpScale={0.08}
+              roughness={0.9}
+            />
+          </mesh>
+          <mesh position={[0, 0.12, 0]}>
+            <boxGeometry args={[1.85, 0.14, 1.18]} />
+            <meshStandardMaterial color="#1E293B" roughness={0.65} metalness={0.7} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }

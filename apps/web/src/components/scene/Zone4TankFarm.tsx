@@ -353,6 +353,113 @@ export function Zone4TankFarm({ reducedMotion }: { reducedMotion: boolean }) {
         height={9.2}
         reducedMotion={reducedMotion}
       />
+
+      {/* CPO Export Tanker Truck & Overhead Loading Arm at East Dispatch Bay */}
+      <CpoExportTanker reducedMotion={reducedMotion} />
+    </group>
+  );
+}
+
+function CpoExportTanker({ reducedMotion }: { reducedMotion: boolean }) {
+  const shadows = useMillStore((state) => state.graphics.shadows);
+  const lightingMode = useMillStore((state) => state.lightingMode);
+  const isNight = lightingMode === 'night';
+  const beaconMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const tireInstRef = useRef<THREE.InstancedMesh | null>(null);
+
+  const tireGeo = useMemo(() => new THREE.CylinderGeometry(0.42, 0.42, 0.28, 12), []);
+  const tireMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#151A21', roughness: 0.92 }), []);
+
+  useEffect(() => {
+    return () => {
+      tireGeo.dispose();
+      tireMat.dispose();
+    };
+  }, [tireGeo, tireMat]);
+
+  useEffect(() => {
+    const inst = tireInstRef.current;
+    if (!inst) {
+      return;
+    }
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+    for (const wx of [-2.4, -1.2, 2.2]) {
+      for (const wz of [-1.02, 1.02]) {
+        dummy.position.set(wx, 0.42, wz);
+        dummy.rotation.set(Math.PI / 2, 0, 0);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+        idx += 1;
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+  }, []);
+
+  useFrame(({ clock }) => {
+    if (!beaconMatRef.current) {
+      return;
+    }
+    const pulse = reducedMotion ? 0.7 : 0.5 + 0.5 * Math.sin(clock.getElapsedTime() * 5.2);
+    beaconMatRef.current.emissiveIntensity = 0.5 + pulse * 2.1;
+  });
+
+  return (
+    <group name="cpo_export_tanker" position={[45.2, 0.1, 11.4]}>
+      <mesh position={[0, 0.62, 0]} castShadow={shadows}>
+        <boxGeometry args={[6.8, 0.28, 2.0]} />
+        <meshStandardMaterial color="#1E293B" roughness={0.65} metalness={0.6} />
+      </mesh>
+      <mesh position={[-2.5, 1.6, 0]} castShadow={shadows}>
+        <boxGeometry args={[1.7, 1.6, 2.05]} />
+        <meshStandardMaterial color="#E2E8F0" roughness={0.4} metalness={0.35} />
+      </mesh>
+      <mesh position={[-3.36, 1.75, 0]}>
+        <boxGeometry args={[0.04, 0.62, 1.72]} />
+        <meshStandardMaterial color="#0F172A" roughness={0.2} metalness={0.85} />
+      </mesh>
+      <mesh position={[0.95, 1.85, 0]} rotation={[0, 0, Math.PI / 2]} castShadow={shadows}>
+        <cylinderGeometry args={[1.05, 1.05, 4.7, 24]} />
+        <meshStandardMaterial color="#CBD5E1" roughness={0.22} metalness={0.86} />
+      </mesh>
+      <mesh position={[0.95, 1.85, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[1.07, 1.07, 0.34, 24]} />
+        <meshStandardMaterial color="#E5A00D" roughness={0.4} metalness={0.4} />
+      </mesh>
+      <group position={[0.95, 0, -1.75]}>
+        <mesh position={[0, 2.35, 0]}>
+          <cylinderGeometry args={[0.14, 0.16, 4.7, 10]} />
+          <meshStandardMaterial color="#475569" roughness={0.48} metalness={0.7} />
+        </mesh>
+        <mesh position={[0, 4.55, 0.88]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.1, 0.1, 1.85, 10]} />
+          <meshStandardMaterial color="#E5A00D" roughness={0.42} metalness={0.62} />
+        </mesh>
+        <mesh position={[0, 3.72, 1.75]}>
+          <cylinderGeometry args={[0.09, 0.09, 1.65, 10]} />
+          <meshStandardMaterial color="#94A3B8" roughness={0.35} metalness={0.78} />
+        </mesh>
+        <mesh position={[0, 4.82, 0]}>
+          <sphereGeometry args={[0.18, 10, 10]} />
+          <meshStandardMaterial
+            ref={beaconMatRef}
+            color="#E5A00D"
+            emissive="#E5A00D"
+            emissiveIntensity={1.6}
+          />
+        </mesh>
+      </group>
+      {[-0.72, 0.72].map((hz) => (
+        <mesh key={hz} position={[-3.38, 1.12, hz]}>
+          <boxGeometry args={[0.08, 0.16, 0.24]} />
+          <meshStandardMaterial
+            color={isNight ? '#FFF8DB' : '#CBD5E1'}
+            emissive={isNight ? '#FFE6A0' : '#000000'}
+            emissiveIntensity={isNight ? 2.4 : 0}
+          />
+        </mesh>
+      ))}
+      <instancedMesh ref={tireInstRef} args={[tireGeo, tireMat, 6]} />
     </group>
   );
 }
