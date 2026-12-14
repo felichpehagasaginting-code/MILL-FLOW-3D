@@ -1,13 +1,11 @@
 # Handoff
-Task: Fase 4 — Aerial 3DGS, H3 Heatmap, Chaos Demo Mode & Performance Profiling (MILL-FLOW 3D)
-Branch: feat/phase-4-chaos-h3-3dgs
-Selesai dan sedang diverifikasi:
-- Go Chaos Controller (`services/telemetry`): `GET /api/chaos/status`, `POST /api/chaos/trigger`, `POST /api/chaos/reset` (rate-limited, validasi enum, propagasi mass-balance OER drop `-3.4%`, Sterilizer #1 pressure drop `1.05 bar`, Tank #2 overheat `69.2 °C`, persist & broadcast `ANOMALY_ALERT` + `TELEMETRY_TICK`).
-- Hidden Chaos / Fault Injection Panel (`ChaosPanel.tsx`): dibuka dengan `Ctrl+Shift+C` (atau 3× tap badge `MF` di touch device), tombol 3 skenario, `Picu 3 Krisis`, `Pulihkan Semua`, serta `.splat` local loader (maks 100 MB, validasi 32-byte stride).
-- H3 Hexagonal 3D Heatmap Overlay (`H3HeatmapLayer.tsx`, toggle `H`): grid heksagonal 3D 1 draw call (`THREE.InstancedMesh`) dengan warna & ketinggian dinamis berdasarkan kepadatan anomali per sektor.
-- Hybrid 3DGS Aerial Terrain Layer (`AerialSplatLayer.tsx` + `splatParser.ts`, toggle `G`): custom WebGL2 Gaussian Splatting shader 1 draw call dengan ~10.000 splat udara kebun sawit bawaan + dukungan upload `.splat` lokal.
-- Performance Profiling & Polish: `InstancedPalmTrees` di `MillEnvironment.tsx` (225 mesh -> 3 draw calls), `PerformanceHud.tsx` (`P` atau otomatis saat Chaos Panel terbuka), Vite `manualChunks`, meta SEO/OG di `index.html`, dan `public/robots.txt`.
-Gagal / catatan:
-- Kompresi `.glb` Draco belum relevan karena seluruh aset pabrik saat ini masih prosedural Three.js + instanced meshes; struktur `vite.config.ts` & pipeline sudah siap untuk `.glb` Draco di masa depan.
+Task: Fase 5 — 14 Comprehensive Upgrades + Granular Graphics Settings Engine (MILL-FLOW 3D)
+Branch: feat/phase-5-full-upgrade (5 verified checkpoint commits: Wave 1 - Wave 5)
+Selesai:
+- Wave 1 (#1, #2, #3, #9): Migrasi `0003_anomaly_position_3d` + `PostgresStore` exact `position_3d`, `PATCH /api/anomalies/{id}/resolve` + auto-clear `CHAOS:` + UI tombol Selesai, multi-tab WS handshake (`CHAOS_STATE`, `TANK_OVERRIDES_STATE`), optional `MILLFLOW_API_KEY`, HTTP security headers, dan eviction `ipRateLimiter`.
+- Wave 2 (#4, #7): YOLOv8 ONNX `letterbox_resize` + `cv2.dnn.NMSBoxes` (`test_onnx_postprocess.py`), orkestrator lokal 1 perintah `pnpm run dev:all` (`scripts/dev.py` dengan auto-fallback port 8080) + `.env.example`.
+- Wave 3 (#5, #8, #10, #12): Instancing penuh lampu sorot/lampu jalan/TBS jatuh/konveyor/ban truk antrean/asap boiler/20-partikel uap sterilizer, panel Pengaturan Grafis (`Q`: Preset Smooth/Medium/High/Ultra + HDR/Bloom/Shadows/Particles/IBL/HiDPI), Critical Alert Toast + Web Audio API opsional, dan Tur Demo Otomatis 8 babak (`T`).
+- Wave 4 (#11): Go Ring-Buffer Historian (`GET /api/telemetry/history`), `ShiftAnalyticsDrawer` (`L`) dengan 4 grafik SVG tren, Time-Travel 3D Replay Scrubber, Export CSV (UTF-8 BOM) & Cetak/PDF.
+- Wave 5 (#13, #14, #15): Redis Pub/Sub & latest tick cache (`internal/bus`), `docker-compose.yml` Redis profiles, adapter MQTT/SCADA (`internal/provider`) + georeferensi dinamis `MILL_ORIGIN_LAT/LON/ALT`, multi-stage production Dockerfiles, dan CI upgrade (`go test -race`, PostGIS integration, Playwright E2E).
 Langkah berikutnya:
-- Merge `feat/phase-4-chaos-h3-3dgs` ke `main` dan push ke GitHub setelah user menyetujui.
+- Merge `feat/phase-5-full-upgrade` ke `main` dan push ke GitHub setelah user menyetujui.

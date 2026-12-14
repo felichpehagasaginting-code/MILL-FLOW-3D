@@ -14,8 +14,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/bus"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/historian"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/model"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/provider"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/simulator"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/store"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/ws"
@@ -28,7 +30,9 @@ const maxRequestBodyBytes = 64 * 1024
 type Server struct {
 	Store          store.Repository
 	Simulator      *simulator.Simulator
+	Provider       provider.TelemetryProvider
 	Hub            *ws.Hub
+	Bus            bus.EventBus
 	Historian      *historian.RingBuffer
 	AllowedOrigins map[string]bool
 	APIKey         string
@@ -148,17 +152,43 @@ func (s *Server) rateLimitMiddleware(next http.Handler) http.Handler {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	provMode := "simulator"
+	if s.Provider != nil {
+		provMode = s.Provider.Mode()
+	}
+	busMode := "local"
+	if s.Bus != nil {
+		busMode = s.Bus.Mode()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":       "ok",
-		"service":      "mill-flow-telemetry",
-		"storage_mode": s.Store.Mode(),
-		"ws_clients":   s.Hub.ClientCount(),
-		"timestamp":    time.Now().UTC().Format(time.RFC3339),
+		"status":             "ok",
+		"service":            "mill-flow-telemetry",
+		"storage_mode":       s.Store.Mode(),
+		"telemetry_provider": provMode,
+		"event_bus":          busMode,
+		"ws_clients":         s.Hub.ClientCount(),
+		"timestamp":          time.Now().UTC().Format(time.RFC3339),
 	})
 }
 
+func (s *Server) broadcastEvent(r *http.Request, event any) {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
+	s.Hub.BroadcastBytes(payload)
+	if s.Bus != nil {
+		_ = s.Bus.PublishEvent(r.Context(), payload)
+	}
+}
+
 func (s *Server) handleTelemetryWS(w http.ResponseWriter, r *http.Request) {
-	snap := s.Simulator.Snapshot(time.Now().UTC())
+	var snap model.TelemetryTick
+	if s.Provider != nil {
+		snap = s.Provider.Snapshot(time.Now().UTC())
+	} else {
+		snap = s.Simulator.Snapshot(time.Now().UTC())
+	}
 	tickPayload, _ := json.Marshal(snap)
 
 	chaosPayload, _ := json.Marshal(model.ChaosStateEvent{
@@ -401,7 +431,7 @@ func (s *Server) handleCreateAnomaly(w http.ResponseWriter, r *http.Request) {
 		Message:     created.Message,
 		DetectedAt:  created.DetectedAt,
 	}
-	_ = s.Hub.BroadcastJSON(alert)
+	s.broadcastEvent(r, alert)
 
 	writeJSON(w, http.StatusCreated, created)
 }
@@ -428,7 +458,7 @@ func (s *Server) handleResolveAnomaly(w http.ResponseWriter, r *http.Request) {
 	if resolved.ResolvedAt != nil {
 		resolvedAt = *resolved.ResolvedAt
 	}
-	_ = s.Hub.BroadcastJSON(model.AnomalyResolvedEvent{
+	s.broadcastEvent(r, model.AnomalyResolvedEvent{
 		Type:       "ANOMALY_RESOLVED",
 		IDs:        []int64{resolved.ID},
 		ResolvedAt: resolvedAt,
@@ -543,7 +573,7 @@ func (s *Server) handleChaosTrigger(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		triggered = append(triggered, created)
-		_ = s.Hub.BroadcastJSON(model.AnomalyAlert{
+		s.broadcastEvent(r, model.AnomalyAlert{
 			Type:        "ANOMALY_ALERT",
 			ID:          fmt.Sprintf("anom-%d", created.ID),
 			NumericID:   created.ID,
@@ -561,7 +591,7 @@ func (s *Server) handleChaosTrigger(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Broadcast chaos state & updated physics snapshot immediately (<50ms)
-	_ = s.Hub.BroadcastJSON(model.ChaosStateEvent{
+	s.broadcastEvent(r, model.ChaosStateEvent{
 		Type:            "CHAOS_STATE",
 		ActiveScenarios: active,
 	})
@@ -578,14 +608,14 @@ func (s *Server) handleChaosReset(w http.ResponseWriter, r *http.Request) {
 
 	resolvedIDs, _ := s.Store.ResolveAnomaliesByPrefix(r.Context(), "CHAOS:")
 	if len(resolvedIDs) > 0 {
-		_ = s.Hub.BroadcastJSON(model.AnomalyResolvedEvent{
+		s.broadcastEvent(r, model.AnomalyResolvedEvent{
 			Type:       "ANOMALY_RESOLVED",
 			IDs:        resolvedIDs,
 			ResolvedAt: time.Now().UTC(),
 		})
 	}
 
-	_ = s.Hub.BroadcastJSON(model.ChaosStateEvent{
+	s.broadcastEvent(r, model.ChaosStateEvent{
 		Type:            "CHAOS_STATE",
 		ActiveScenarios: []string{},
 	})

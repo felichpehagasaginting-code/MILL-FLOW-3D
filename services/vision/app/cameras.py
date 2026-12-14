@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Literal
 
@@ -7,11 +8,22 @@ import numpy as np
 
 from app.schemas import AnomalyLabel, CameraId, CameraInfo, VisionSource
 
-# Reference geo origin matching services/telemetry/migrations/0002_seed_mill_assets.up.sql
-ORIGIN_LAT = 3.595200
-ORIGIN_LON = 98.672200
+
+def _env_float(key: str, default: float) -> float:
+    raw = os.getenv(key, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+# Reference geo origin matching services/telemetry/internal/store/store.go (configurable via env)
+ORIGIN_LAT = _env_float("MILL_ORIGIN_LAT", 3.595200)
+ORIGIN_LON = _env_float("MILL_ORIGIN_LON", 98.672200)
 DEG_PER_METER = 0.0000090
-BASE_ALT_M = 12.0
+BASE_ALT_M = _env_float("MILL_ORIGIN_ALT", 12.0)
 
 
 @dataclass(frozen=True)

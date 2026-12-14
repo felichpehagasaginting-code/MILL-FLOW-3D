@@ -2,8 +2,10 @@ name: check
 on: [push, pull_request]
 permissions:
   contents: read
+
 jobs:
   check:
+    name: Multi-Stack Lint, Test, Build & Go Race
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,17 +16,10 @@ jobs:
           node-version: 22
       - if: hashFiles('package.json') != ''
         run: |
-          if [ -f pnpm-lock.yaml ]; then npm i -g pnpm@9 && pnpm install --frozen-lockfile
+          if [ -f pnpm-lock.yaml ]; then npm i -g pnpm@10 && pnpm install --frozen-lockfile
           elif [ -f bun.lock ] || [ -f bun.lockb ]; then npm i -g bun@1.2.0 && bun install --frozen-lockfile
           elif [ -f package-lock.json ]; then npm ci
           fi
-
-      - if: hashFiles('Cargo.toml') != ''
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - if: hashFiles('Cargo.toml') != ''
-        uses: Swatinem/rust-cache@v2
 
       - if: hashFiles('go.mod', 'services/*/go.mod') != ''
         uses: actions/setup-go@v5
@@ -38,8 +33,101 @@ jobs:
       - if: hashFiles('pyproject.toml', 'requirements.txt', 'services/*/pyproject.toml') != ''
         run: |
           python -m pip install --upgrade pip ruff pytest
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f pyproject.toml ]; then pip install -e .; fi
           if [ -f services/vision/pyproject.toml ]; then pip install -e ./services/vision; fi
 
-      - run: python3 scripts/check.py --all
+      - name: Run scripts/check.py --all
+        run: python3 scripts/check.py --all
+
+      - name: Run Go Race Detector
+        working-directory: services/telemetry
+        run: go test -race ./...
+
+  postgres-integration:
+    name: PostGIS + H3 Migrations & PostgresStore Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/telemetry/go.mod
+
+      - name: Start PostGIS + h3-pg container with migrations
+        run: |
+          docker compose up -d --build postgres
+          for i in $(seq 1 30); do
+            if docker exec millflow-postgres pg_isready -U millflow -d millflow >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Verify PostgresStore exact position_3d, H3 & resolve lifecycle
+        working-directory: services/telemetry
+        env:
+          DATABASE_URL: postgres://millflow:millflow_dev@127.0.0.1:5432/millflow?sslmode=disable
+        run: go test -tags=integration -v ./internal/store/...
+
+      - name: Verify migration 0003 reversibility (DOWN -> UP)
+        run: |
+          docker exec -i millflow-postgres psql -v ON_ERROR_STOP=1 -U millflow -d millflow < services/telemetry/migrations/0003_anomaly_position_3d.down.sql
+          docker exec -i millflow-postgres psql -v ON_ERROR_STOP=1 -U millflow -d millflow < services/telemetry/migrations/0003_anomaly_position_3d.up.sql
+
+      - name: Tear down container
+        if: always()
+        run: docker compose down -v
+
+  e2e-smoke:
+    name: Headless Browser E2E (Live Go WS + Frontend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/telemetry/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pnpm & Playwright Chromium
+        run: |
+          npm i -g pnpm@10
+          pnpm install --frozen-lockfile
+          python -m pip install playwright
+          python -m playwright install chromium
+
+      - name: Build & verify live Go WS + Frontend E2E
+        run: |
+          cd services/telemetry && go build -o /tmp/millflow-telemetry ./cmd/server && cd ../..
+          VITE_WS_TELEMETRY_URL=ws://127.0.0.1:18082/ws/telemetry \
+          VITE_API_BASE_URL=http://127.0.0.1:18082/api \
+          pnpm --filter @mill-flow/web build
+          PORT=18082 STORAGE_MODE=memory ALLOWED_ORIGINS=http://127.0.0.1:14175 /tmp/millflow-telemetry &
+          GO_PID=$!
+          python3 -m http.server 14175 --bind 127.0.0.1 --directory apps/web/dist &
+          WEB_PID=$!
+          sleep 2
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          errors = []
+          with sync_playwright() as p:
+              b = p.chromium.launch(headless=True, args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
+              page = b.new_page(viewport={"width": 1440, "height": 900})
+              page.on("pageerror", lambda e: errors.append(str(e)))
+              page.goto("http://127.0.0.1:14175", wait_until="domcontentloaded")
+              page.wait_for_selector("text=Go Live WS", timeout=15000)
+              page.keyboard.press("q")
+              page.wait_for_selector("text=Pengaturan Grafis 3D", timeout=8000)
+              page.keyboard.press("l")
+              page.wait_for_selector("text=Analitik Shift & Replay", timeout=8000)
+              overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+              assert not overflow, "Desktop horizontal overflow detected"
+              assert not errors, f"Page errors: {errors}"
+              b.close()
+          print("CI E2E SMOKE PASS")
+          PY
+          kill $GO_PID $WEB_PID || true

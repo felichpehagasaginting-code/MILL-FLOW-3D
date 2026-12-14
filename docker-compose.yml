@@ -23,6 +23,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: millflow-redis
+    profiles: ["redis", "full"]
     restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6379}:6379"

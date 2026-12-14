@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"net/url"
@@ -13,7 +14,9 @@ import (
 	"time"
 
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/api"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/bus"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/historian"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/provider"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/simulator"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/store"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/ws"
@@ -47,19 +50,31 @@ func main() {
 	defer repo.Close()
 
 	sim := simulator.New()
+	telProvider := initTelemetryProvider(sim)
+	defer telProvider.Close()
+
+	eventBus := initEventBus(ctx)
+	defer eventBus.Close()
+
 	hub := ws.NewHub(wsOriginPatterns)
+	eventBus.StartSubscriber(ctx, func(payload []byte) {
+		hub.BroadcastBytes(payload)
+	})
+
 	hist := historian.NewRingBuffer(1800, time.Second)
 
 	// Seed 20 initial 1-second historical points so trend charts render immediately on boot
 	seedNow := time.Now().UTC().Add(-20 * time.Second)
 	for i := 0; i < 20; i++ {
-		hist.Record(sim.Step(1.0, seedNow.Add(time.Duration(i)*time.Second)))
+		hist.Record(telProvider.Step(1.0, seedNow.Add(time.Duration(i)*time.Second)))
 	}
 
 	srv := &api.Server{
 		Store:          repo,
 		Simulator:      sim,
+		Provider:       telProvider,
 		Hub:            hub,
+		Bus:            eventBus,
 		Historian:      hist,
 		AllowedOrigins: allowedOriginSet,
 		APIKey:         strings.TrimSpace(os.Getenv("MILLFLOW_API_KEY")),
@@ -83,18 +98,25 @@ func main() {
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				tick := sim.Step(dtSec, now.UTC())
-				hist.Record(tick)
+				tick := telProvider.Step(dtSec, now.UTC())
+				recorded := hist.Record(tick)
 				if hub.ClientCount() > 0 {
 					_ = hub.BroadcastJSON(tick)
+				}
+				if recorded && eventBus.Mode() == "redis" {
+					if raw, err := json.Marshal(tick); err == nil {
+						_ = eventBus.CacheLatestTick(ctx, raw)
+					}
 				}
 			}
 		}
 	}()
 
 	go func() {
-		log.Printf("MILL-FLOW 3D Telemetry Backbone listening on :%s (storage=%s, tick=%.1fHz)",
-			port, repo.Mode(), tickHz)
+		log.Printf(
+			"MILL-FLOW 3D Telemetry Backbone listening on :%s (storage=%s, provider=%s, bus=%s, tick=%.1fHz)",
+			port, repo.Mode(), telProvider.Mode(), eventBus.Mode(), tickHz,
+		)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server failed: %v", err)
 		}
@@ -123,6 +145,37 @@ func initRepository(ctx context.Context) store.Repository {
 		log.Printf("PostgreSQL tidak dapat dijangkau (%v); beralih ke MemoryStore lokal.", err)
 	}
 	return store.NewMemoryStore()
+}
+
+func initEventBus(ctx context.Context) bus.EventBus {
+	redisURL := strings.TrimSpace(os.Getenv("REDIS_URL"))
+	if redisURL == "" {
+		return bus.NewNoopBus()
+	}
+	rb, err := bus.NewRedisBus(ctx, redisURL)
+	if err != nil {
+		log.Printf("Redis tidak dapat dijangkau (%v); beralih ke in-process event bus lokal.", err)
+		return bus.NewNoopBus()
+	}
+	return rb
+}
+
+func initTelemetryProvider(sim *simulator.Simulator) provider.TelemetryProvider {
+	brokerURL := strings.TrimSpace(os.Getenv("MQTT_BROKER_URL"))
+	if brokerURL == "" {
+		return provider.NewSimulatorProvider(sim)
+	}
+	mp, err := provider.NewMqttScadaProvider(sim, provider.MqttConfig{
+		BrokerURL: brokerURL,
+		MillID:    envOrDefault("MQTT_MILL_ID", "pks-01"),
+		Username:  strings.TrimSpace(os.Getenv("MQTT_USERNAME")),
+		Password:  strings.TrimSpace(os.Getenv("MQTT_PASSWORD")),
+	})
+	if err != nil {
+		log.Printf("MQTT broker tidak dapat dijangkau (%v); beralih ke physics simulator lokal.", err)
+		return provider.NewSimulatorProvider(sim)
+	}
+	return mp
 }
 
 func envOrDefault(key, fallback string) string {

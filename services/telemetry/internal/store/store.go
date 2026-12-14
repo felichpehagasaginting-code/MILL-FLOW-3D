@@ -4,9 +4,38 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/model"
 )
+
+const (
+	defaultOriginLat = 3.595200
+	defaultOriginLon = 98.672200
+	defaultOriginAlt = 12.0
+	degPerMeter      = 0.0000090
+)
+
+func envGeoFloat(key string, fallback float64) float64 {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) {
+		return fallback
+	}
+	return v
+}
+
+// MillGeoOrigin returns the configurable WGS84 reference coordinate of the mill.
+func MillGeoOrigin() (lat, lon, alt float64) {
+	return envGeoFloat("MILL_ORIGIN_LAT", defaultOriginLat),
+		envGeoFloat("MILL_ORIGIN_LON", defaultOriginLon),
+		envGeoFloat("MILL_ORIGIN_ALT", defaultOriginAlt)
+}
 
 var (
 	ErrAssetNotFound   = errors.New("asset_id tidak ditemukan")
@@ -27,7 +56,7 @@ type Repository interface {
 
 // SeedAssets mirrors migrations/0002_seed_mill_assets.up.sql and apps/web/src/domain/millAssets.ts.
 func SeedAssets() []model.MillAsset {
-	return []model.MillAsset{
+	assets := []model.MillAsset{
 		{
 			AssetID: "weighbridge_01", Name: "Weighbridge #1", Zone: "ZONA_1_HULU", AssetType: "WEIGHBRIDGE",
 			Position3D: [3]float64{-39, 0, 8}, Lat: 3.595128, Lon: 98.671849, Alt: 12.0, H3Index: "8b652a48a011fff",
@@ -89,6 +118,20 @@ func SeedAssets() []model.MillAsset {
 			Metadata: map[string]any{"capacity_tons": 2000, "supports_xray": true},
 		},
 	}
+
+	// Apply configurable mill origin offset when MILL_ORIGIN_LAT/LON/ALT are overridden
+	origLat, origLon, origAlt := MillGeoOrigin()
+	dLat := origLat - defaultOriginLat
+	dLon := origLon - defaultOriginLon
+	dAlt := origAlt - defaultOriginAlt
+	if dLat != 0 || dLon != 0 || dAlt != 0 {
+		for i := range assets {
+			assets[i].Lat = math.Round((origLat-assets[i].Position3D[2]*degPerMeter)*1e6) / 1e6
+			assets[i].Lon = math.Round((origLon+assets[i].Position3D[0]*degPerMeter)*1e6) / 1e6
+			assets[i].Alt = math.Round((assets[i].Alt+dAlt)*100) / 100
+		}
+	}
+	return assets
 }
 
 // HaversineMeters computes great-circle distance in meters between two WGS84 points.
