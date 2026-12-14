@@ -6,6 +6,26 @@ export type ZoneId =
 
 export type CameraViewId = 'OVERVIEW' | ZoneId;
 
+export type LightingMode = 'night' | 'day';
+
+export type TruckCyclePhase =
+  | 'APPROACHING'
+  | 'WEIGHING'
+  | 'TO_RAMP'
+  | 'DUMPING'
+  | 'LOWERING'
+  | 'DEPARTING';
+
+export interface TruckLiveStatus {
+  phase: TruckCyclePhase;
+  phaseLabel: string;
+  weighbridgeTons: number;
+  isWeighing: boolean;
+  isDumping: boolean;
+  lastWeighedTons: number;
+  completedLoads: number;
+}
+
 export type AssetType =
   | 'WEIGHBRIDGE'
   | 'LOADING_RAMP'

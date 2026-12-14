@@ -60,6 +60,11 @@ export function App() {
         return;
       }
 
+      if (event.key === 'n' || event.key === 'N') {
+        store.toggleLightingMode();
+        return;
+      }
+
       if (event.key === 'x' || event.key === 'X') {
         const selected = store.selectedAssetId ? ASSET_MAP[store.selectedAssetId] : undefined;
         if (selected?.supportsXray) {

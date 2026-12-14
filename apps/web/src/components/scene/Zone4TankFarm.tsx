@@ -6,6 +6,7 @@ import {
   createXrayShellMaterial,
 } from '../../shaders/xrayTankShader';
 import { useMillStore } from '../../store/useMillStore';
+import { getMillTextures } from '../../utils/proceduralTextures';
 import { InteractiveAsset } from './InteractiveAsset';
 
 interface CpoTankProps {
@@ -29,6 +30,7 @@ function CpoStorageTank({
 }: CpoTankProps) {
   const isXray = useMillStore((state) => Boolean(state.xrayTankIds[assetId]));
   const telemetry = useMillStore((state) => state.tick.assets[assetId]);
+  const textures = getMillTextures();
 
   const usableHeight = height - 0.55;
   const plinthHeight = 0.5;
@@ -142,10 +144,15 @@ function CpoStorageTank({
       {/* Concrete ring plinth */}
       <mesh position={[0, plinthHeight * 0.5, 0]} receiveShadow>
         <cylinderGeometry args={[radius + 0.32, radius + 0.45, plinthHeight, 36]} />
-        <meshStandardMaterial color="#273240" roughness={0.9} />
+        <meshStandardMaterial
+          map={textures.concreteMap}
+          bumpMap={textures.concreteBump}
+          bumpScale={0.04}
+          roughness={0.9}
+        />
       </mesh>
 
-      {/* Outer tank wall: swaps cleanly between solid industrial steel and Fresnel X-Ray Shader */}
+      {/* Outer tank wall: swaps cleanly between welded industrial steel and Fresnel X-Ray Shader */}
       {isXray ? (
         <mesh
           position={[0, shellCenterY, 0]}
@@ -158,9 +165,12 @@ function CpoStorageTank({
         <mesh position={[0, shellCenterY, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[radius, radius, height, 40]} />
           <meshStandardMaterial
-            color={status === 'CRITICAL' ? '#5E383C' : '#5A6B7E'}
-            roughness={0.38}
-            metalness={0.72}
+            map={textures.steelPlateMap}
+            bumpMap={textures.steelPlateBump}
+            bumpScale={0.05}
+            color={status === 'CRITICAL' ? '#8C4E52' : '#94A6B8'}
+            roughness={0.42}
+            metalness={0.62}
           />
         </mesh>
       )}
@@ -278,29 +288,46 @@ function CpoStorageTank({
 }
 
 export function Zone4TankFarm({ reducedMotion }: { reducedMotion: boolean }) {
+  const textures = getMillTextures();
   return (
     <group name="zone_4_tank_farm">
       {/* Concrete containment bundwall surrounding the CPO tank farm */}
       <group position={[35.5, 0.65, 0]}>
-        {/* North wall */}
         <mesh position={[0, 0, -13.2]} castShadow receiveShadow>
           <boxGeometry args={[18.8, 1.3, 0.55]} />
-          <meshStandardMaterial color="#273240" roughness={0.9} />
+          <meshStandardMaterial
+            map={textures.concreteMap}
+            bumpMap={textures.concreteBump}
+            bumpScale={0.05}
+            roughness={0.9}
+          />
         </mesh>
-        {/* South wall */}
         <mesh position={[0, 0, 13.2]} castShadow receiveShadow>
           <boxGeometry args={[18.8, 1.3, 0.55]} />
-          <meshStandardMaterial color="#273240" roughness={0.9} />
+          <meshStandardMaterial
+            map={textures.concreteMap}
+            bumpMap={textures.concreteBump}
+            bumpScale={0.05}
+            roughness={0.9}
+          />
         </mesh>
-        {/* West wall */}
         <mesh position={[-9.2, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[0.55, 1.3, 26.9]} />
-          <meshStandardMaterial color="#273240" roughness={0.9} />
+          <meshStandardMaterial
+            map={textures.concreteMap}
+            bumpMap={textures.concreteBump}
+            bumpScale={0.05}
+            roughness={0.9}
+          />
         </mesh>
-        {/* East wall */}
         <mesh position={[9.2, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[0.55, 1.3, 26.9]} />
-          <meshStandardMaterial color="#273240" roughness={0.9} />
+          <meshStandardMaterial
+            map={textures.concreteMap}
+            bumpMap={textures.concreteBump}
+            bumpScale={0.05}
+            roughness={0.9}
+          />
         </mesh>
       </group>
 

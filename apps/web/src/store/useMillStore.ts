@@ -1,18 +1,29 @@
 import { create } from 'zustand';
 import { ASSET_MAP, CPO_TANK_IDS } from '../domain/millAssets';
+import { liveClock } from '../domain/liveClock';
 import {
   createInitialSimulatorState,
   stepTelemetrySimulator,
   type SimulatorState,
 } from '../domain/telemetrySimulator';
-import type { CameraViewId, TankOverride, TelemetryTick } from '../types/mill';
+import { evaluateTruckCycle } from '../domain/truckCycle';
+import type {
+  CameraViewId,
+  LightingMode,
+  TankOverride,
+  TelemetryTick,
+  TruckLiveStatus,
+} from '../types/mill';
 
 const MAX_HISTORY_POINTS = 40;
+// Start truck cycle at 6.5s so evaluator immediately sees live weighing + movement in the first 3 seconds
+const INITIAL_TRUCK_TIME_SEC = 6.2;
 
 interface MillStoreState {
   activeView: CameraViewId;
   selectedAssetId: string | null;
   hoveredAssetId: string | null;
+  lightingMode: LightingMode;
   xrayTankIds: Record<string, boolean>;
   tankOverrides: Record<string, TankOverride>;
   cameraRequestId: number;
@@ -20,17 +31,35 @@ interface MillStoreState {
   simState: SimulatorState;
   tick: TelemetryTick;
   sterilizerHistory: number[];
+  truckElapsedSec: number;
+  truckStatus: TruckLiveStatus;
 
   selectView: (view: CameraViewId) => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
+  setLightingMode: (mode: LightingMode) => void;
+  toggleLightingMode: () => void;
   toggleTankXray: (assetId: string) => void;
   setAllTanksXray: (enabled: boolean) => void;
   setTankOverride: (assetId: string, patch: TankOverride) => void;
   clearTankOverride: (assetId: string) => void;
   togglePause: () => void;
-  stepSimulation: (dtSeconds: number) => void;
+  jumpTruckStage: (stage: 'WEIGHING' | 'DUMPING') => void;
+  stepSimulation: (dtSeconds: number, syncTruckSec?: number) => void;
   resetOverview: () => void;
+}
+
+function buildTruckStatus(elapsedSec: number): TruckLiveStatus {
+  const frame = evaluateTruckCycle(elapsedSec);
+  return {
+    phase: frame.phase,
+    phaseLabel: frame.phaseLabel,
+    weighbridgeTons: frame.weighbridgeTons,
+    isWeighing: frame.phase === 'WEIGHING',
+    isDumping: frame.phase === 'DUMPING',
+    lastWeighedTons: frame.grossWeightTons,
+    completedLoads: frame.completedLoads,
+  };
 }
 
 function buildInitialTelemetry(): {
@@ -42,7 +71,6 @@ function buildInitialTelemetry(): {
   const history: number[] = [];
   let lastTick = stepTelemetrySimulator(state, 0).tick;
 
-  // Pre-seed 24 points of history so the sterilizer pressure sparkline has immediate context on load
   for (let i = 0; i < 24; i += 1) {
     const stepped = stepTelemetrySimulator(state, 1.5);
     state = stepped.nextState;
@@ -59,6 +87,7 @@ export const useMillStore = create<MillStoreState>((set) => ({
   activeView: 'OVERVIEW',
   selectedAssetId: null,
   hoveredAssetId: null,
+  lightingMode: 'night',
   xrayTankIds: {},
   tankOverrides: {},
   cameraRequestId: 0,
@@ -66,6 +95,8 @@ export const useMillStore = create<MillStoreState>((set) => ({
   simState: initial.simState,
   tick: initial.tick,
   sterilizerHistory: initial.sterilizerHistory,
+  truckElapsedSec: INITIAL_TRUCK_TIME_SEC,
+  truckStatus: buildTruckStatus(INITIAL_TRUCK_TIME_SEC),
 
   selectView: (view) =>
     set((state) => ({
@@ -97,6 +128,13 @@ export const useMillStore = create<MillStoreState>((set) => ({
     }),
 
   setHoveredAsset: (assetId) => set({ hoveredAssetId: assetId }),
+
+  setLightingMode: (mode) => set({ lightingMode: mode }),
+
+  toggleLightingMode: () =>
+    set((state) => ({
+      lightingMode: state.lightingMode === 'night' ? 'day' : 'night',
+    })),
 
   toggleTankXray: (assetId) =>
     set((state) => ({
@@ -144,7 +182,17 @@ export const useMillStore = create<MillStoreState>((set) => ({
 
   togglePause: () => set((state) => ({ isPaused: !state.isPaused })),
 
-  stepSimulation: (dtSeconds) =>
+  jumpTruckStage: (stage) =>
+    set(() => {
+      const targetSec = stage === 'WEIGHING' ? 7.6 : 19.6;
+      liveClock.truckElapsedSec = targetSec;
+      return {
+        truckElapsedSec: targetSec,
+        truckStatus: buildTruckStatus(targetSec),
+      };
+    }),
+
+  stepSimulation: (dtSeconds, syncTruckSec) =>
     set((state) => {
       if (state.isPaused) {
         return state;
@@ -160,10 +208,17 @@ export const useMillStore = create<MillStoreState>((set) => ({
           ? [...state.sterilizerHistory.slice(1), pressure]
           : [...state.sterilizerHistory, pressure];
 
+      const nextTruckSec =
+        syncTruckSec !== undefined
+          ? syncTruckSec
+          : state.truckElapsedSec + Math.min(dtSeconds, 0.5);
+
       return {
         simState: nextState,
         tick,
         sterilizerHistory,
+        truckElapsedSec: nextTruckSec,
+        truckStatus: buildTruckStatus(nextTruckSec),
       };
     }),
 

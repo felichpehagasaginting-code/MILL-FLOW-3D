@@ -1,11 +1,108 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Grid } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
+import { getMillTextures } from '../../utils/proceduralTextures';
 
-export function MillEnvironment() {
+const PALM_TREE_COORDS: readonly [number, number, number][] = [
+  [-56, 0, -23],
+  [-45, 0, -25],
+  [-33, 0, -23],
+  [-20, 0, -26],
+  [-6, 0, -24],
+  [8, 0, -25],
+  [24, 0, -24],
+  [38, 0, -25],
+  [52, 0, -23],
+  [56, 0, -10],
+  [57, 0, 5],
+  [54, 0, 20],
+  [-55, 0, 24],
+  [-41, 0, 25],
+  [-26, 0, 24],
+];
+
+function PalmTree({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  return (
+    <group position={position} scale={scale}>
+      {/* Textured ringed oil-palm trunk */}
+      <mesh position={[0, 3.1, 0]} castShadow>
+        <cylinderGeometry args={[0.26, 0.42, 6.2, 8]} />
+        <meshStandardMaterial color="#5A4634" roughness={0.92} />
+      </mesh>
+      {/* Spreading tropical palm fronds */}
+      {[0, 1, 2, 3, 4, 5, 6].map((idx) => {
+        const angle = (idx / 7) * Math.PI * 2;
+        return (
+          <group key={idx} position={[0, 6.1, 0]} rotation={[0, angle, 0]}>
+            <mesh position={[1.45, 0.25, 0]} rotation={[0, 0, -0.35]} castShadow>
+              <boxGeometry args={[3.0, 0.14, 0.72]} />
+              <meshStandardMaterial color="#2E5429" roughness={0.85} />
+            </mesh>
+            <mesh position={[3.15, -0.45, 0]} rotation={[0, 0, -0.78]} castShadow>
+              <boxGeometry args={[1.4, 0.1, 0.48]} />
+              <meshStandardMaterial color="#36622F" roughness={0.85} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** Gentle rising steam plumes above the main Boiler Chimney for real-life mill atmosphere. */
+function BoilerSteamPlume({ reducedMotion }: { reducedMotion: boolean }) {
+  const puffRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const isNight = useMillStore((state) => state.lightingMode === 'night');
+
+  useFrame(({ clock }) => {
+    const state = useMillStore.getState();
+    const speed = state.isPaused || reducedMotion ? 0.04 : 0.24;
+    const t = clock.getElapsedTime() * speed;
+    for (let i = 0; i < 6; i += 1) {
+      const m = puffRefs.current[i];
+      if (!m) {
+        continue;
+      }
+      const p = (t + i / 6) % 1;
+      m.position.set(p * 3.8, p * 7.5, -p * 1.4);
+      const s = 0.55 + p * 1.9;
+      m.scale.set(s, s * 0.78, s);
+      const mat = m.material as THREE.MeshStandardMaterial;
+      mat.opacity = Math.sin(p * Math.PI) * (isNight ? 0.22 : 0.36);
+    }
+  });
+
+  return (
+    <group position={[-21.4, 15.2, -13.3]}>
+      {Array.from({ length: 6 }).map((_, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            puffRefs.current[i] = el;
+          }}
+        >
+          <sphereGeometry args={[0.68, 12, 10]} />
+          <meshStandardMaterial
+            color={isNight ? '#C8D8E8' : '#F4F7FA'}
+            transparent
+            opacity={0.25}
+            depthWrite={false}
+            roughness={1}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
   const activeView = useMillStore((state) => state.activeView);
+  const lightingMode = useMillStore((state) => state.lightingMode);
+  const isNight = lightingMode === 'night';
+  const textures = getMillTextures();
 
   const zoneEdgeGeometries = useMemo(() => {
     return MILL_ZONES.map((zone) => {
@@ -26,57 +123,81 @@ export function MillEnvironment() {
 
   return (
     <group name="mill_environment">
-      {/* Main terrain plane */}
+      {/* Tropical palm oil plantation outer terrain */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} receiveShadow>
-        <planeGeometry args={[240, 200]} />
-        <meshStandardMaterial color="#0D1219" roughness={0.95} metalness={0.05} />
+        <planeGeometry args={[280, 220]} />
+        <meshStandardMaterial
+          map={textures.plantationGroundMap}
+          color={isNight ? '#5C6B5A' : '#B8C9AE'}
+          roughness={0.96}
+          metalness={0.02}
+        />
       </mesh>
 
-      {/* Subtle architectural engineering grid */}
+      {/* Subtle architectural engineering grid (more pronounced in night command mode) */}
       <Grid
-        position={[0, -0.04, 0]}
-        args={[150, 100]}
+        position={[0, -0.03, 0]}
+        args={[160, 110]}
         cellSize={2}
-        cellThickness={0.5}
-        cellColor="#182230"
+        cellThickness={0.45}
+        cellColor={isNight ? '#1D2939' : '#4C5E4E'}
         sectionSize={10}
-        sectionThickness={0.9}
-        sectionColor="#223044"
-        fadeDistance={110}
-        fadeStrength={1.5}
+        sectionThickness={0.85}
+        sectionColor={isNight ? '#293B52' : '#3E5242'}
+        fadeDistance={115}
+        fadeStrength={1.6}
       />
 
-      {/* Concrete factory complex apron */}
+      {/* Main textured industrial concrete factory apron */}
       <mesh position={[2, 0, 0]} receiveShadow>
-        <boxGeometry args={[98, 0.14, 34]} />
-        <meshStandardMaterial color="#161E28" roughness={0.9} metalness={0.08} />
+        <boxGeometry args={[102, 0.14, 34]} />
+        <meshStandardMaterial
+          map={textures.concreteMap}
+          bumpMap={textures.concreteBump}
+          bumpScale={0.04}
+          color={isNight ? '#7E8A98' : '#C8D0D8'}
+          roughness={0.9}
+          metalness={0.05}
+        />
       </mesh>
 
-      {/* Internal mill access road along south frontage */}
-      <mesh position={[-4, 0.03, 13.8]} receiveShadow>
-        <boxGeometry args={[92, 0.06, 4.6]} />
-        <meshStandardMaterial color="#1F2834" roughness={0.85} metalness={0.05} />
-      </mesh>
-      <mesh position={[-4, 0.07, 13.8]}>
-        <boxGeometry args={[86, 0.02, 0.14]} />
-        <meshBasicMaterial color="#9C6E10" />
+      {/* Textured Asphalt mill access road along south frontage */}
+      <mesh position={[-4, 0.05, 13.8]} receiveShadow>
+        <boxGeometry args={[124, 0.06, 4.8]} />
+        <meshStandardMaterial
+          map={textures.asphaltMap}
+          color={isNight ? '#96A0AB' : '#D5DCE4'}
+          roughness={0.86}
+          metalness={0.04}
+        />
       </mesh>
 
       {/* 4 Zone concrete foundation pads with active-zone border highlight */}
       {MILL_ZONES.map((zone, idx) => {
         const isActive = activeView === zone.id;
         return (
-          <group key={zone.id} position={[zone.boundsCenter[0], 0.04, zone.boundsCenter[2]]}>
+          <group key={zone.id} position={[zone.boundsCenter[0], 0.05, zone.boundsCenter[2]]}>
             <mesh receiveShadow>
               <boxGeometry args={[zone.boundsSize[0], 0.08, zone.boundsSize[1]]} />
               <meshStandardMaterial
-                color={isActive ? '#1B2635' : '#18212C'}
+                map={textures.concreteMap}
+                bumpMap={textures.concreteBump}
+                bumpScale={0.03}
+                color={
+                  isActive
+                    ? isNight
+                      ? '#95A5B8'
+                      : '#DDE5EE'
+                    : isNight
+                      ? '#778494'
+                      : '#C4CDD6'
+                }
                 roughness={0.88}
-                metalness={0.12}
+                metalness={0.08}
               />
             </mesh>
             <lineSegments position={[0, 0.05, 0]} geometry={zoneEdgeGeometries[idx]}>
-              <lineBasicMaterial color={isActive ? '#E5A00D' : '#263447'} />
+              <lineBasicMaterial color={isActive ? '#E5A00D' : isNight ? '#34475E' : '#586B7E'} />
             </lineSegments>
           </group>
         );
@@ -85,38 +206,89 @@ export function MillEnvironment() {
       {/* Effluent / IPAL stabilization ponds on south perimeter */}
       <group position={[18, 0.02, 23]}>
         <mesh receiveShadow>
-          <boxGeometry args={[26, 0.25, 9]} />
-          <meshStandardMaterial color="#1B232E" roughness={0.92} />
+          <boxGeometry args={[26, 0.34, 9.2]} />
+          <meshStandardMaterial
+            map={textures.concreteMap}
+            bumpMap={textures.concreteBump}
+            bumpScale={0.04}
+            color={isNight ? '#6F7D8B' : '#B8C2CC'}
+            roughness={0.92}
+          />
         </mesh>
-        <mesh position={[-6.2, 0.14, 0]}>
+        <mesh position={[-6.2, 0.18, 0]}>
           <boxGeometry args={[11, 0.06, 7.2]} />
-          <meshStandardMaterial color="#193338" roughness={0.28} metalness={0.25} />
+          <meshStandardMaterial
+            map={textures.waterMap}
+            color={isNight ? '#4F7A80' : '#90BFC5'}
+            roughness={0.44}
+            metalness={0.16}
+          />
         </mesh>
-        <mesh position={[6.2, 0.14, 0]}>
+        <mesh position={[6.2, 0.18, 0]}>
           <boxGeometry args={[11, 0.06, 7.2]} />
-          <meshStandardMaterial color="#183A3E" roughness={0.25} metalness={0.3} />
+          <meshStandardMaterial
+            map={textures.waterMap}
+            color={isNight ? '#4A7B7E' : '#89C2C6'}
+            roughness={0.44}
+            metalness={0.16}
+          />
         </mesh>
       </group>
 
-      {/* Boiler steam header backdrop tower (north-west of Zone 2) */}
+      {/* Boiler steam power house (corrugated siding + twin chimneys + steam plume) */}
       <group position={[-20, 0, -12.5]}>
         <mesh position={[0, 3.5, 0]} castShadow receiveShadow>
-          <boxGeometry args={[5.5, 7, 4.5]} />
-          <meshStandardMaterial color="#25303F" roughness={0.7} metalness={0.45} />
+          <boxGeometry args={[5.8, 7, 4.6]} />
+          <meshStandardMaterial
+            map={textures.corrugatedMap}
+            bumpMap={textures.corrugatedBump}
+            bumpScale={0.05}
+            color={isNight ? '#687789' : '#8A9AAC'}
+            roughness={0.62}
+            metalness={0.45}
+          />
         </mesh>
+        {/* Illuminated boiler control bay windows */}
+        {[-1.5, 1.5].map((wx) => (
+          <mesh key={wx} position={[wx, 2.4, 2.32]}>
+            <planeGeometry args={[1.3, 0.85]} />
+            <meshStandardMaterial
+              color={isNight ? '#FFE5A3' : '#93C5FD'}
+              emissive={isNight ? '#F5A623' : '#3B82F6'}
+              emissiveIntensity={isNight ? 1.5 : 0.18}
+            />
+          </mesh>
+        ))}
         <mesh position={[-1.4, 9.5, -0.8]} castShadow>
-          <cylinderGeometry args={[0.48, 0.62, 11, 16]} />
-          <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.65} />
+          <cylinderGeometry args={[0.48, 0.62, 11, 18]} />
+          <meshStandardMaterial
+            map={textures.steelPlateMap}
+            color="#8A99AA"
+            roughness={0.48}
+            metalness={0.6}
+          />
         </mesh>
         <mesh position={[1.4, 8.8, -0.8]} castShadow>
-          <cylinderGeometry args={[0.42, 0.56, 9.5, 16]} />
-          <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.65} />
+          <cylinderGeometry args={[0.42, 0.56, 9.5, 18]} />
+          <meshStandardMaterial
+            map={textures.steelPlateMap}
+            color="#8A99AA"
+            roughness={0.48}
+            metalness={0.6}
+          />
         </mesh>
         <mesh position={[-1.4, 13.8, -0.8]}>
           <cylinderGeometry args={[0.5, 0.5, 0.8, 16]} />
-          <meshStandardMaterial color="#D9910A" roughness={0.4} />
+          <meshStandardMaterial map={textures.hazardMap} roughness={0.45} />
         </mesh>
       </group>
+
+      <BoilerSteamPlume reducedMotion={reducedMotion} />
+
+      {/* Perimeter tropical oil palm trees framing the factory compound */}
+      {PALM_TREE_COORDS.map((pos, idx) => (
+        <PalmTree key={idx} position={pos} scale={0.9 + (idx % 3) * 0.14} />
+      ))}
     </group>
   );
 }

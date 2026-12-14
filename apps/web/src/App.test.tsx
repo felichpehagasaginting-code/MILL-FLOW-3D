@@ -22,6 +22,7 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       activeView: 'OVERVIEW',
       selectedAssetId: null,
       hoveredAssetId: null,
+      lightingMode: 'night',
       xrayTankIds: {},
       tankOverrides: {},
       isPaused: false,
@@ -86,5 +87,19 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Jeda$/i }));
     expect(useMillStore.getState().isPaused).toBe(true);
     expect(screen.getByText('Dijeda')).toBeInTheDocument();
+  });
+
+  it('switches between Day and Night lighting modes via button and N shortcut', () => {
+    vi.spyOn(webglUtils, 'isWebGLAvailable').mockReturnValue(true);
+
+    render(<App />);
+
+    expect(useMillStore.getState().lightingMode).toBe('night');
+    fireEvent.keyDown(window, { key: 'n' });
+    expect(useMillStore.getState().lightingMode).toBe('day');
+    expect(screen.getByText('Siang')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Siang/i }));
+    expect(useMillStore.getState().lightingMode).toBe('night');
   });
 });

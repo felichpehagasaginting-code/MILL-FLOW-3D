@@ -1,4 +1,4 @@
-import { Pause, Play, RotateCcw, ScanEye } from 'lucide-react';
+import { Moon, Pause, Play, RotateCcw, ScanEye, Sun } from 'lucide-react';
 import { CPO_TANK_IDS } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import { formatFixed, formatTons } from '../../utils/format';
@@ -6,13 +6,16 @@ import { formatFixed, formatTons } from '../../utils/format';
 export function TopBar() {
   const globalMetrics = useMillStore((state) => state.tick.global_metrics);
   const isPaused = useMillStore((state) => state.isPaused);
+  const lightingMode = useMillStore((state) => state.lightingMode);
   const xrayTankIds = useMillStore((state) => state.xrayTankIds);
   const togglePause = useMillStore((state) => state.togglePause);
+  const toggleLightingMode = useMillStore((state) => state.toggleLightingMode);
   const setAllTanksXray = useMillStore((state) => state.setAllTanksXray);
   const selectView = useMillStore((state) => state.selectView);
   const resetOverview = useMillStore((state) => state.resetOverview);
 
   const anyXrayActive = CPO_TANK_IDS.some((id) => Boolean(xrayTankIds[id]));
+  const isNight = lightingMode === 'night';
 
   const handleToggleAllXray = () => {
     const nextEnabled = !anyXrayActive;
@@ -59,14 +62,27 @@ export function TopBar() {
             </div>
           </div>
 
-          {/* Mobile quick actions */}
+          {/* Mobile quick actions (all >=44px touch targets) */}
           <div className="flex shrink-0 items-center gap-1.5 md:hidden">
+            <button
+              type="button"
+              onClick={toggleLightingMode}
+              aria-pressed={!isNight}
+              aria-label={isNight ? 'Ganti ke mode siang hari' : 'Ganti ke mode malam hari'}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded border border-[#243040] bg-[#18212C] text-[#EDF2F7] transition-colors hover:border-[#3A4D66] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D]"
+            >
+              {isNight ? (
+                <Moon className="h-4 w-4 text-[#7CC4FA]" aria-hidden="true" />
+              ) : (
+                <Sun className="h-4 w-4 text-[#E5A00D]" aria-hidden="true" />
+              )}
+            </button>
             <button
               type="button"
               onClick={handleToggleAllXray}
               aria-pressed={anyXrayActive}
               aria-label={anyXrayActive ? 'Matikan X-Ray semua tangki' : 'Aktifkan X-Ray semua tangki'}
-              className={`inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              className={`inline-flex h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
                 anyXrayActive
                   ? 'border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
                   : 'border-[#243040] bg-[#18212C] text-[#EDF2F7] hover:border-[#3A4D66]'
@@ -79,7 +95,7 @@ export function TopBar() {
               type="button"
               onClick={togglePause}
               aria-label={isPaused ? 'Lanjutkan simulasi' : 'Jeda simulasi'}
-              className="inline-flex h-11 w-11 items-center justify-center rounded border border-[#243040] bg-[#18212C] text-[#EDF2F7] transition-colors hover:border-[#3A4D66] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded border border-[#243040] bg-[#18212C] text-[#EDF2F7] transition-colors hover:border-[#3A4D66] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D]"
             >
               {isPaused ? (
                 <Play className="h-4 w-4" aria-hidden="true" />
@@ -93,7 +109,7 @@ export function TopBar() {
         {/* Global telemetry strip (3 metrics from PRD/SPEC) */}
         <dl
           aria-label="Metrik global pabrik"
-          className="grid grid-cols-3 divide-x divide-[#243040] rounded border border-[#243040] bg-[#0B0F14] md:min-w-[420px]"
+          className="grid grid-cols-3 divide-x divide-[#243040] rounded border border-[#243040] bg-[#0B0F14] md:min-w-[390px]"
         >
           <div className="px-2.5 py-1.5 sm:px-3.5">
             <dt className="truncate text-[11px] text-[#94A3B8]">TBS Masuk</dt>
@@ -122,9 +138,32 @@ export function TopBar() {
         <div className="hidden items-center gap-2 md:flex">
           <button
             type="button"
+            onClick={toggleLightingMode}
+            aria-pressed={!isNight}
+            title="Ganti Siang / Malam (tombol N)"
+            className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded border border-[#243040] bg-[#18212C] px-3 text-xs font-medium text-[#EDF2F7] transition-colors hover:border-[#3A4D66] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D]"
+          >
+            {isNight ? (
+              <>
+                <Moon className="h-4 w-4 text-[#7CC4FA]" aria-hidden="true" />
+                <span>Malam</span>
+              </>
+            ) : (
+              <>
+                <Sun className="h-4 w-4 text-[#E5A00D]" aria-hidden="true" />
+                <span>Siang</span>
+              </>
+            )}
+            <kbd className="rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8]">
+              N
+            </kbd>
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleAllXray}
             aria-pressed={anyXrayActive}
-            className={`inline-flex h-11 items-center gap-2 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+            className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
               anyXrayActive
                 ? 'border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
                 : 'border-[#243040] bg-[#18212C] text-[#EDF2F7] hover:border-[#3A4D66]'
@@ -137,7 +176,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={togglePause}
-            className="inline-flex h-11 items-center gap-1.5 rounded border border-[#243040] bg-[#18212C] px-3 text-xs font-medium text-[#EDF2F7] transition-colors hover:border-[#3A4D66] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D]"
+            className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded border border-[#243040] bg-[#18212C] px-3 text-xs font-medium text-[#EDF2F7] transition-colors hover:border-[#3A4D66] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D]"
           >
             {isPaused ? (
               <>

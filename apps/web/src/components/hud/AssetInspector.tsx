@@ -1,4 +1,4 @@
-import { RotateCcw, ScanEye, SlidersHorizontal, X } from 'lucide-react';
+import { RotateCcw, ScanEye, SlidersHorizontal, Truck, X } from 'lucide-react';
 import { ASSET_MAP, ZONE_MAP } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import type { OperationalStatus } from '../../types/mill';
@@ -83,6 +83,7 @@ export function AssetInspector() {
     selectedAssetId ? state.tick.assets[selectedAssetId] : undefined,
   );
   const sterilizerHistory = useMillStore((state) => state.sterilizerHistory);
+  const truckStatus = useMillStore((state) => state.truckStatus);
   const isXray = useMillStore((state) =>
     selectedAssetId ? Boolean(state.xrayTankIds[selectedAssetId]) : false,
   );
@@ -94,6 +95,7 @@ export function AssetInspector() {
   const toggleTankXray = useMillStore((state) => state.toggleTankXray);
   const setTankOverride = useMillStore((state) => state.setTankOverride);
   const clearTankOverride = useMillStore((state) => state.clearTankOverride);
+  const jumpTruckStage = useMillStore((state) => state.jumpTruckStage);
 
   if (!selectedAssetId) {
     return null;
@@ -267,6 +269,52 @@ export function AssetInspector() {
           </div>
         )}
       </dl>
+
+      {/* Live FFB Truck Weighing & Dumping Status for Zone 1 assets */}
+      {(asset.asset_type === 'WEIGHBRIDGE' || asset.asset_type === 'LOADING_RAMP') && (
+        <div className="mt-3 space-y-2 rounded-md border border-[#243040] bg-[#0B0F14] p-3">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#EDF2F7]">
+            <span className="inline-flex items-center gap-1.5">
+              <Truck className="h-4 w-4 text-[#E5A00D]" aria-hidden="true" />
+              <span>Aktivitas Truk TBS Live</span>
+            </span>
+            <span className="font-mono-num text-[11px] text-[#94A3B8]">
+              Ritase #{truckStatus.completedLoads + 1}
+            </span>
+          </div>
+          <p className="text-xs text-[#E5A00D]">{truckStatus.phaseLabel}</p>
+          <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+            <div className="rounded border border-[#243040] bg-[#121820] px-2.5 py-1.5">
+              <div className="text-[10px] text-[#94A3B8]">Bobot Timbangan</div>
+              <div className="font-mono-num font-semibold text-[#EDF2F7]">
+                {formatFixed(truckStatus.weighbridgeTons, 1)} t
+              </div>
+            </div>
+            <div className="rounded border border-[#243040] bg-[#121820] px-2.5 py-1.5">
+              <div className="text-[10px] text-[#94A3B8]">Muatan Terakhir</div>
+              <div className="font-mono-num font-semibold text-[#2BB673]">
+                {formatFixed(truckStatus.lastWeighedTons, 1)} t
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => jumpTruckStage('WEIGHING')}
+              className="h-9 rounded border border-[#243040] bg-[#18212C] px-2 text-[11px] font-medium text-[#EDF2F7] transition-colors hover:border-[#E5A00D] focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
+            >
+              Lihat Menimbang
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpTruckStage('DUMPING')}
+              className="h-9 rounded border border-[#243040] bg-[#18212C] px-2 text-[11px] font-medium text-[#EDF2F7] transition-colors hover:border-[#E5A00D] focus-visible:outline-2 focus-visible:outline-[#E5A00D]"
+            >
+              Lihat Bongkar TBS
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Sterilizer live triple-peak phase & sparkline */}
       {asset.asset_type === 'STERILIZER' && (
