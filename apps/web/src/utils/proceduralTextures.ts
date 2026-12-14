@@ -3,18 +3,26 @@ import * as THREE from 'three';
 export interface MillTextureSet {
   concreteMap: THREE.CanvasTexture;
   concreteBump: THREE.CanvasTexture;
+  concreteNormal: THREE.CanvasTexture;
   concreteRoughness: THREE.CanvasTexture;
   asphaltMap: THREE.CanvasTexture;
+  asphaltNormal: THREE.CanvasTexture;
   asphaltRoughness: THREE.CanvasTexture;
   steelPlateMap: THREE.CanvasTexture;
   steelPlateBump: THREE.CanvasTexture;
+  steelPlateNormal: THREE.CanvasTexture;
   steelRoughness: THREE.CanvasTexture;
+  steelMetalness: THREE.CanvasTexture;
   corrugatedMap: THREE.CanvasTexture;
   corrugatedBump: THREE.CanvasTexture;
+  corrugatedNormal: THREE.CanvasTexture;
   hazardMap: THREE.CanvasTexture;
   tbsFruitMap: THREE.CanvasTexture;
   tbsFruitBump: THREE.CanvasTexture;
+  tbsFruitNormal: THREE.CanvasTexture;
   tbsUnripeMap: THREE.CanvasTexture;
+  palmBarkMap: THREE.CanvasTexture;
+  palmBarkNormal: THREE.CanvasTexture;
   plantationGroundMap: THREE.CanvasTexture;
   waterMap: THREE.CanvasTexture;
   lightPoolMap: THREE.CanvasTexture;
@@ -61,6 +69,77 @@ function makeCanvasTexture(
     options.isColor === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
+}
+
+/**
+ * Converts a grayscale height/bump CanvasTexture into an RGB tangent-space Normal Map
+ * using a 3x3 Sobel filter with seamless wrap-around sampling.
+ */
+export function heightTextureToNormalMap(
+  sourceTex: THREE.CanvasTexture,
+  strength = 2.4,
+): THREE.CanvasTexture {
+  const srcCanvas = sourceTex.image as HTMLCanvasElement | undefined;
+  const w = srcCanvas?.width ?? 64;
+  const h = srcCanvas?.height ?? 64;
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const outCtx = outCanvas.getContext('2d');
+  const srcCtx = srcCanvas?.getContext('2d');
+
+  if (srcCtx && outCtx) {
+    try {
+      const srcData = srcCtx.getImageData(0, 0, w, h).data;
+      const outImg = outCtx.createImageData(w, h);
+      const dst = outImg.data;
+
+      const sample = (x: number, y: number): number => {
+        const wx = ((x % w) + w) % w;
+        const wy = ((y % h) + h) % h;
+        return (srcData[(wy * w + wx) * 4] ?? 128) / 255;
+      };
+
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          const tl = sample(x - 1, y - 1);
+          const t = sample(x, y - 1);
+          const tr = sample(x + 1, y - 1);
+          const l = sample(x - 1, y);
+          const r = sample(x + 1, y);
+          const bl = sample(x - 1, y + 1);
+          const b = sample(x, y + 1);
+          const br = sample(x + 1, y + 1);
+
+          const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+          const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+          const dz = 1.0;
+          const invLen = 1 / Math.hypot(dx, dy, dz);
+
+          const idx = (y * w + x) * 4;
+          dst[idx] = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
+          dst[idx + 1] = Math.round(((-dy * invLen) * 0.5 + 0.5) * 255);
+          dst[idx + 2] = Math.round(((dz * invLen) * 0.5 + 0.5) * 255);
+          dst[idx + 3] = 255;
+        }
+      }
+      outCtx.putImageData(outImg, 0, 0);
+    } catch {
+      // Fallback flat normal (128, 128, 255) in environments without Canvas ImageData
+      outCtx.fillStyle = 'rgb(128, 128, 255)';
+      outCtx.fillRect(0, 0, w, h);
+    }
+  }
+
+  const normalTex = new THREE.CanvasTexture(outCanvas);
+  normalTex.wrapS = sourceTex.wrapS;
+  normalTex.wrapT = sourceTex.wrapT;
+  normalTex.repeat.copy(sourceTex.repeat);
+  normalTex.anisotropy = 8;
+  normalTex.colorSpace = THREE.NoColorSpace;
+  normalTex.needsUpdate = true;
+  return normalTex;
 }
 
 function buildMillTextureSet(): MillTextureSet {
@@ -539,21 +618,98 @@ function buildMillTextureSet(): MillTextureSet {
     { repeatX: 2, repeatY: 2 },
   );
 
+  // 12. Steel Metalness Map (high metalness on clean plates, low on oxidized/painted weld seams)
+  const steelMetalness = makeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = mulberry32(955);
+      ctx.fillStyle = '#D8D8D8';
+      ctx.fillRect(0, 0, w, h);
+      // Oxidized rust patches (low metalness)
+      for (let i = 0; i < 420; i += 1) {
+        const v = Math.floor(35 + rand() * 75);
+        ctx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+        ctx.fillRect(rand() * w, rand() * h, 6 + rand() * 14, 3 + rand() * 8);
+      }
+      ctx.strokeStyle = '#383838';
+      ctx.lineWidth = 4;
+      for (let y = 0; y <= h; y += h / 4) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+    },
+    { repeatX: 3, repeatY: 2, isColor: false },
+  );
+
+  // 13. Oil Palm Diamond Bark Albedo + Normal Map
+  const palmBarkMap = makeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = mulberry32(1042);
+      ctx.fillStyle = '#4B3A2A';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 10;
+      const cols = 6;
+      const cw = w / cols;
+      const ch = h / rows;
+      for (let r = 0; r < rows; r += 1) {
+        const offsetX = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c += 1) {
+          const cx = c * cw + offsetX;
+          const cy = r * ch;
+          const shade = 68 + Math.floor(rand() * 34);
+          ctx.fillStyle = `rgb(${shade}, ${Math.floor(shade * 0.78)}, ${Math.floor(shade * 0.56)})`;
+          ctx.beginPath();
+          ctx.moveTo(cx + cw * 0.5, cy + 2);
+          ctx.lineTo(cx + cw - 2, cy + ch * 0.55);
+          ctx.lineTo(cx + cw * 0.5, cy + ch - 1);
+          ctx.lineTo(cx + 2, cy + ch * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#241B12';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+    },
+    { repeatX: 2, repeatY: 5 },
+  );
+
+  // 14. True RGB Tangent-Space Normal Maps generated via Sobel filter
+  const concreteNormal = heightTextureToNormalMap(concreteBump, 2.6);
+  const asphaltNormal = heightTextureToNormalMap(asphaltRoughness, 1.8);
+  const steelPlateNormal = heightTextureToNormalMap(steelPlateBump, 2.8);
+  const corrugatedNormal = heightTextureToNormalMap(corrugatedBump, 3.0);
+  const tbsFruitNormal = heightTextureToNormalMap(tbsFruitBump, 2.5);
+  const palmBarkNormal = heightTextureToNormalMap(palmBarkMap, 3.2);
+
   return {
     concreteMap,
     concreteBump,
+    concreteNormal,
     concreteRoughness,
     asphaltMap,
+    asphaltNormal,
     asphaltRoughness,
     steelPlateMap,
     steelPlateBump,
+    steelPlateNormal,
     steelRoughness,
+    steelMetalness,
     corrugatedMap,
     corrugatedBump,
+    corrugatedNormal,
     hazardMap,
     tbsFruitMap,
     tbsFruitBump,
+    tbsFruitNormal,
     tbsUnripeMap,
+    palmBarkMap,
+    palmBarkNormal,
     plantationGroundMap,
     waterMap,
     lightPoolMap,

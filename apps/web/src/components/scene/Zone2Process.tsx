@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useMillStore } from '../../store/useMillStore';
 import { getMillTextures } from '../../utils/proceduralTextures';
 import { InteractiveAsset } from './InteractiveAsset';
-
-const STEAM_PARTICLE_COUNT = 20;
+import { VolumetricPlume } from './VolumetricPlume';
 
 /**
- * Instanced 20-particle billowing steam vent on Sterilizer relief chimneys (1 draw call).
+ * Soft GPU-instanced volumetric steam vent on Sterilizer relief chimneys (1 draw call).
  * Intensifies automatically during Blowdown / Exhaust phases or STEAM_LEAK / PRESSURE_DROP faults.
  */
 function SterilizerSteamPlume({
@@ -19,76 +18,34 @@ function SterilizerSteamPlume({
   reducedMotion: boolean;
 }) {
   const particlesEnabled = useMillStore((state) => state.graphics.particles);
-  const instRef = useRef<THREE.InstancedMesh | null>(null);
-  const dummyRef = useRef(new THREE.Object3D());
-  const geo = useMemo(() => new THREE.IcosahedronGeometry(0.36, 1), []);
-  const mat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#E6F0FA',
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-      }),
-    [],
+  const isPaused = useMillStore((state) => state.isPaused);
+  const telemetry = useMillStore((state) => state.tick.assets[assetId]);
+  const hasLeakFault = useMillStore((state) =>
+    state.anomalies.some((a) => a.asset_id === assetId && a.anomaly_type === 'STEAM_LEAK'),
   );
 
-  useEffect(() => {
-    return () => {
-      geo.dispose();
-      mat.dispose();
-    };
-  }, [geo, mat]);
+  const pressure = telemetry?.pressure_bar ?? 1.5;
+  const phase = telemetry?.cycle_phase ?? '';
+  const isCritical = telemetry?.status === 'CRITICAL' || hasLeakFault;
+  const isBlowdown = phase.includes('Blowdown') || phase.includes('Exhaust') || isCritical;
 
-  useFrame(({ clock }) => {
-    const inst = instRef.current;
-    if (!inst || !particlesEnabled) {
-      return;
-    }
-    const state = useMillStore.getState();
-    const telemetry = state.tick.assets[assetId];
-    const pressure = telemetry?.pressure_bar ?? 1.5;
-    const phase = telemetry?.cycle_phase ?? '';
-    const hasLeakFault =
-      telemetry?.status === 'CRITICAL' ||
-      state.anomalies.some((a) => a.asset_id === assetId && a.anomaly_type === 'STEAM_LEAK');
-    const isBlowdown =
-      phase.includes('Blowdown') || phase.includes('Exhaust') || hasLeakFault;
-
-    inst.visible = pressure > 0.85 || hasLeakFault;
-    if (!inst.visible) {
-      return;
-    }
-
-    const speed = state.isPaused || reducedMotion ? 0.12 : isBlowdown ? 1.15 : 0.55;
-    const t = clock.getElapsedTime() * speed;
-    const maxRise = isBlowdown ? 4.6 : 2.3;
-    const spreadScale = isBlowdown ? 1.35 : 0.62;
-    const dummy = dummyRef.current;
-
-    for (let i = 0; i < STEAM_PARTICLE_COUNT; i += 1) {
-      const p = (t + i / STEAM_PARTICLE_COUNT) % 1;
-      const angle = i * 2.39996;
-      const driftR = p * spreadScale * 0.75;
-      const y = p * maxRise;
-      const s = (0.35 + p * 1.45) * (isBlowdown ? 1.25 : 0.75) * Math.sin(p * Math.PI);
-      dummy.position.set(
-        2.8 + Math.cos(angle) * driftR + p * 0.55,
-        4.95 + y,
-        Math.sin(angle) * driftR - p * 0.3,
-      );
-      dummy.scale.setScalar(Math.max(0.01, s));
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-  });
-
-  if (!particlesEnabled) {
-    return null;
-  }
-
-  return <instancedMesh ref={instRef} args={[geo, mat, STEAM_PARTICLE_COUNT]} />;
+  return (
+    <VolumetricPlume
+      count={20}
+      origin={[2.8, 4.95, 0]}
+      maxRise={isBlowdown ? 5.2 : 2.6}
+      spread={isBlowdown ? 1.45 : 0.7}
+      baseScale={isBlowdown ? 1.45 : 0.95}
+      speed={isBlowdown ? 0.92 : 0.48}
+      colorHex="#E6F0FA"
+      opacity={isBlowdown ? 0.52 : 0.34}
+      windX={1.1}
+      windZ={-0.45}
+      visible={particlesEnabled && (pressure > 0.85 || isCritical)}
+      paused={isPaused}
+      reducedMotion={reducedMotion}
+    />
+  );
 }
 
 interface SterilizerVesselProps {

@@ -16,6 +16,7 @@ import { MillArchitecture } from './MillArchitecture';
 import { MillEnvironment } from './MillEnvironment';
 import { MillPerimeter } from './MillPerimeter';
 import { OperatorAvatar3D } from './OperatorAvatar3D';
+import { PostProcessingRig } from './PostProcessingRig';
 import { SkyAndWeatherLayer } from './SkyAndWeatherLayer';
 import { SpatialAnomalyBeacons } from './SpatialAnomalyBeacons';
 import { Zone1Upstream } from './Zone1Upstream';
@@ -170,6 +171,7 @@ export function MillScene({
       <InspectionDrone3D reducedMotion={reducedMotion} />
       <CrisisFxLayer reducedMotion={reducedMotion} />
       <SpatialAnomalyBeacons reducedMotion={reducedMotion} />
+      <PostProcessingRig />
     </Canvas>
   );
 }

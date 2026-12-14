@@ -166,11 +166,13 @@ function CpoStorageTank({
           <cylinderGeometry args={[radius, radius, height, 40]} />
           <meshStandardMaterial
             map={textures.steelPlateMap}
-            bumpMap={textures.steelPlateBump}
-            bumpScale={0.05}
+            normalMap={textures.steelPlateNormal}
+            normalScale={new THREE.Vector2(0.85, 0.85)}
+            roughnessMap={textures.steelRoughness}
+            metalnessMap={textures.steelMetalness}
             color={status === 'CRITICAL' ? '#8C4E52' : '#94A6B8'}
-            roughness={0.42}
-            metalness={0.62}
+            roughness={0.55}
+            metalness={0.78}
           />
         </mesh>
       )}

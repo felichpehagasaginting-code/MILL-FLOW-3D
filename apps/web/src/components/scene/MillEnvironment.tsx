@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Grid } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import { getMillTextures } from '../../utils/proceduralTextures';
 import { EffluentPondWater } from './EffluentPondWater';
+import { VolumetricPlume } from './VolumetricPlume';
 
 const PALM_TREE_COORDS: readonly [number, number, number][] = [
   [-56, 0, -23],
@@ -140,64 +140,29 @@ function InstancedPalmTrees() {
   );
 }
 
-/** Gentle rising steam plumes above the main Boiler Chimney in 1 InstancedMesh draw call. */
+/** Soft GPU-instanced volumetric smoke plume above the main Boiler Chimney (1 draw call). */
 function BoilerSteamPlume({ reducedMotion }: { reducedMotion: boolean }) {
   const particlesEnabled = useMillStore((state) => state.graphics.particles);
   const isNight = useMillStore((state) => state.lightingMode === 'night');
-  const instRef = useRef<THREE.InstancedMesh | null>(null);
-  const dummyRef = useRef(new THREE.Object3D());
-  const geo = useMemo(() => new THREE.SphereGeometry(0.68, 10, 8), []);
-  const mat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: isNight ? '#C8D8E8' : '#F4F7FA',
-        transparent: true,
-        opacity: isNight ? 0.2 : 0.32,
-        depthWrite: false,
-      }),
-    [isNight],
-  );
-
-  useEffect(() => {
-    return () => {
-      geo.dispose();
-    };
-  }, [geo]);
-
-  useEffect(() => {
-    return () => {
-      mat.dispose();
-    };
-  }, [mat]);
-
-  useFrame(({ clock }) => {
-    const inst = instRef.current;
-    if (!inst || !particlesEnabled) {
-      return;
-    }
-    const state = useMillStore.getState();
-    const speed = state.isPaused || reducedMotion ? 0.04 : 0.24;
-    const t = clock.getElapsedTime() * speed;
-    const dummy = dummyRef.current;
-    for (let i = 0; i < 6; i += 1) {
-      const p = (t + i / 6) % 1;
-      dummy.position.set(p * 3.8, p * 7.5, -p * 1.4);
-      const s = (0.55 + p * 1.9) * Math.max(0.12, Math.sin(p * Math.PI));
-      dummy.scale.set(s, s * 0.78, s);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-  });
-
-  if (!particlesEnabled) {
-    return null;
-  }
+  const isPaused = useMillStore((state) => state.isPaused);
+  const isRain = useMillStore((state) => state.weatherMode === 'rain');
 
   return (
-    <group position={[-21.4, 15.2, -13.3]}>
-      <instancedMesh ref={instRef} args={[geo, mat, 6]} />
-    </group>
+    <VolumetricPlume
+      count={24}
+      origin={[-21.4, 15.2, -13.3]}
+      maxRise={9.2}
+      spread={1.6}
+      baseScale={1.85}
+      speed={isRain ? 0.34 : 0.24}
+      colorHex={isNight ? '#C8D8E8' : '#F4F7FA'}
+      opacity={isNight ? 0.32 : 0.44}
+      windX={isRain ? 6.2 : 4.2}
+      windZ={-1.8}
+      visible={particlesEnabled}
+      paused={isPaused}
+      reducedMotion={reducedMotion}
+    />
   );
 }
 
@@ -253,14 +218,14 @@ export function MillEnvironment({ reducedMotion }: { reducedMotion: boolean }) {
         fadeStrength={1.6}
       />
 
-      {/* Main textured industrial concrete factory apron with PBR roughnessMap & wet rain sheen */}
+      {/* Main textured industrial concrete factory apron with Sobel Normal Map & wet rain sheen */}
       <mesh position={[2, 0, 0]} receiveShadow>
         <boxGeometry args={[102, 0.14, 34]} />
         <meshStandardMaterial
           map={textures.concreteMap}
-          bumpMap={textures.concreteBump}
+          normalMap={textures.concreteNormal}
+          normalScale={new THREE.Vector2(0.75, 0.75)}
           roughnessMap={textures.concreteRoughness}
-          bumpScale={0.04}
           color={isNight ? (isRain ? '#69788A' : '#7E8A98') : isRain ? '#AEB8C2' : '#C8D0D8'}
           roughness={isRain ? 0.28 : 0.9}
           metalness={isRain ? 0.22 : 0.05}
