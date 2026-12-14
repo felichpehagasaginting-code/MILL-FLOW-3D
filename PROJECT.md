@@ -11,7 +11,7 @@ Struktur folder penting:
 - `services/telemetry/` — Backend Go (`cmd/server`, `internal/*`, `migrations/`, termasuk Chaos Controller API)
 - `services/vision/` — Python Vision Worker (`app/cameras.py`, `app/backprojection.py`, `app/detector.py`, `app/synth_frames.py`, `app/bridge.py`, `app/main.py`, `tests/`)
 - `infra/postgres/` — Dockerfile PostgreSQL 16 + PostGIS + `h3-pg`
-- `docs/` — Spesifikasi Fase 1 (`spec.md`), Fase 2 (`spec-phase-2.md`), Fase 3 (`spec-phase-3.md`), Fase 4 (`spec-phase-4.md`), Fase 5 (`spec-phase-5.md`), Fase 6 (`spec-phase-6.md`)
+- `docs/` — Spesifikasi Fase 1 (`spec.md`), Fase 2 (`spec-phase-2.md`), Fase 3 (`spec-phase-3.md`), Fase 4 (`spec-phase-4.md`), Fase 5 (`spec-phase-5.md`), Fase 6 (`spec-phase-6.md`), Fase 7 (`spec-phase-7.md`)
 - `scripts/check.py`, `.githooks/pre-commit`, `.github/workflows/ci.yml` — Secret scan & CI multi-stack (Node + Go + Python)
 Keputusan penting (dan alasannya):
 - Nama resmi produk dan workspace: `MILL-FLOW 3D`.
