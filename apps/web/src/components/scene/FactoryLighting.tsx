@@ -539,24 +539,36 @@ export function FactoryLighting() {
             <>
               <Lightformer
                 form="rect"
-                intensity={2.6}
-                color="#FFFFFF"
+                intensity={skyTime === 'sunset' ? 2.8 : 2.6}
+                color={
+                  skyTime === 'sunset'
+                    ? '#FF9E5E'
+                    : skyTime === 'morning'
+                      ? '#FFE5BA'
+                      : '#FFFFFF'
+                }
                 scale={[90, 40, 1]}
                 position={[10, 45, 25]}
                 rotation={[Math.PI / 2.2, 0, 0]}
               />
               <Lightformer
                 form="rect"
-                intensity={1.8}
-                color="#CFE8FF"
+                intensity={skyTime === 'sunset' ? 2.1 : 1.8}
+                color={
+                  skyTime === 'sunset'
+                    ? '#F97316'
+                    : skyTime === 'morning'
+                      ? '#BFDFF8'
+                      : '#CFE8FF'
+                }
                 scale={[80, 26, 1]}
                 position={[-40, 20, -25]}
                 rotation={[0, Math.PI / 3, 0]}
               />
               <Lightformer
                 form="rect"
-                intensity={1.4}
-                color="#FFF0D4"
+                intensity={1.5}
+                color={skyTime === 'sunset' ? '#FDBA74' : '#FFF0D4'}
                 scale={[60, 20, 1]}
                 position={[45, 22, 24]}
                 rotation={[0, -Math.PI / 3, 0]}
@@ -612,6 +624,35 @@ export function FactoryLighting() {
           <pointLight position={[-12, 7.2, 14.0]} color="#FFD88F" intensity={24} distance={26} decay={1.5} />
           <pointLight position={[22, 7.2, 14.0]} color="#FFD88F" intensity={24} distance={26} decay={1.5} />
         </>
+      )}
+
+      {/* Volumetric Sun God-Rays during Morning & Sunset golden hour */}
+      {(skyTime === 'morning' || skyTime === 'sunset') && graphics.bloom && (
+        <group name="sun_god_rays">
+          {(
+            [
+              [-28, 16, -6, 0.32],
+              [4, 17, -4, 0.28],
+              [34, 16, -2, 0.3],
+            ] as const
+          ).map(([rx, ry, rz, tilt], idx) => (
+            <mesh
+              key={idx}
+              position={[rx, ry, rz]}
+              rotation={[0.18, 0, skyTime === 'sunset' ? -tilt : tilt]}
+            >
+              <coneGeometry args={[7.5, 34, 16, 1, true]} />
+              <meshBasicMaterial
+                color={skyTime === 'sunset' ? '#FF9447' : '#FFE4B5'}
+                transparent
+                opacity={isRain ? 0.025 : 0.055}
+                blending={THREE.AdditiveBlending}
+                side={THREE.DoubleSide}
+                depthWrite={false}
+              />
+            </mesh>
+          ))}
+        </group>
       )}
 
       {/* Blinking red aviation beacon atop the Boiler Chimney */}

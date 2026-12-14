@@ -12,6 +12,8 @@ import { FlowPipes } from './FlowPipes';
 import { GroundContactShadows } from './GroundContactShadows';
 import { H3HeatmapLayer } from './H3HeatmapLayer';
 import { IndustrialDecalsLayer } from './IndustrialDecalsLayer';
+import { IndustrialMicroProps } from './IndustrialMicroProps';
+import { IndustrialSignage } from './IndustrialSignage';
 import { InspectionDrone3D } from './InspectionDrone3D';
 import { MillArchitecture } from './MillArchitecture';
 import { MillEnvironment } from './MillEnvironment';
@@ -165,6 +167,8 @@ export function MillScene({
       <GroundContactShadows />
       <MillArchitecture />
       <MillPerimeter />
+      <IndustrialMicroProps />
+      <IndustrialSignage />
       <AerialSplatLayer />
       <H3HeatmapLayer reducedMotion={reducedMotion} />
       <Zone1Upstream reducedMotion={reducedMotion} />
