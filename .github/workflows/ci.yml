@@ -26,10 +26,10 @@ jobs:
       - if: hashFiles('Cargo.toml') != ''
         uses: Swatinem/rust-cache@v2
 
-      - if: hashFiles('go.mod') != ''
+      - if: hashFiles('go.mod', 'services/*/go.mod') != ''
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: services/telemetry/go.mod
 
       - if: hashFiles('pyproject.toml', 'requirements.txt') != ''
         uses: actions/setup-python@v5

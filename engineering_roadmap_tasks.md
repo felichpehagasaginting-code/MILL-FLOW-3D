@@ -21,11 +21,11 @@ Dokumen ini memecah pembangunan **MILL-FLOW 3D** menjadi 4 fase terstruktur. Set
 ## Fase 2: Real-Time Telemetry Backbone & Spatial DB (Minggu 3–4)
 **Target:** Data proses PKS mengalir *real-time* dari backend Go ke 3D viewport, dengan penyimpanan anomali berbasis PostGIS + H3.
 
-- [ ] **[P0] Setup Infrastruktur Lokal:** Buat `docker-compose.yml` untuk PostgreSQL 16 (dengan ekstensi PostGIS & `h3-pg`) dan Redis.
-- [ ] **[P0] Migrasi Database & Seeding:** Jalankan skema tabel `mill_assets` dan `spatial_anomalies`, lalu isi data koordinat 3D awal untuk seluruh mesin PKS.
-- [ ] **[P0] Go Telemetry Simulator:** Bangun *service* Go yang menghitung *mass balance* (TBS $\to$ CPO) dan kurva tekanan *sterilizer* secara *real-time*.
-- [ ] **[P0] WebSocket Hub:** Implementasi *broadcast* `TELEMETRY_TICK` (5–10 Hz) dari Go ke Frontend dan hubungkan ke animasi 3D serta grafik *live* di HUD.
-- [ ] **[P1] Spatial Query API:** Buat endpoint REST (`GET /api/anomalies/spatial?zone=...&min_severity=...`) untuk mengambil data anomali dan agregasi H3 dari PostGIS.
+- [x] **[P0] Setup Infrastruktur Lokal:** Buat `docker-compose.yml` untuk PostgreSQL 16 (dengan ekstensi PostGIS & `h3-pg`) dan Redis.
+- [x] **[P0] Migrasi Database & Seeding:** Jalankan skema tabel `mill_assets` dan `spatial_anomalies`, lalu isi data koordinat 3D awal untuk seluruh mesin PKS.
+- [x] **[P0] Go Telemetry Simulator:** Bangun *service* Go yang menghitung *mass balance* (TBS $\to$ CPO) dan kurva tekanan *sterilizer* secara *real-time*.
+- [x] **[P0] WebSocket Hub:** Implementasi *broadcast* `TELEMETRY_TICK` (5–10 Hz) dari Go ke Frontend dan hubungkan ke animasi 3D serta grafik *live* di HUD.
+- [x] **[P1] Spatial Query API:** Buat endpoint REST (`GET /api/anomalies/spatial?zone=...&min_severity=...`) untuk mengambil data anomali dan agregasi H3 dari PostGIS.
 
 **Definition of Done (DoD):** Level cairan di tangki CPO 3D naik secara otomatis mengikuti simulasi tonase TBS masuk di hulu, dan grafik tekanan *sterilizer* bergerak *live* tanpa *lag*.
 

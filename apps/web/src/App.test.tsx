@@ -2,6 +2,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { useMillStore } from './store/useMillStore';
+import * as telemetryClient from './services/telemetryClient';
 import * as webglUtils from './utils/webgl';
 
 vi.mock('./components/scene/MillScene', () => ({
@@ -23,11 +24,27 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       selectedAssetId: null,
       hoveredAssetId: null,
       lightingMode: 'night',
+      connectionMode: 'local',
       xrayTankIds: {},
       tankOverrides: {},
       isPaused: false,
+      anomalies: [],
+      anomaliesTotal: 0,
+      h3Summary: [],
+      anomaliesPanelOpen: false,
     });
     vi.restoreAllMocks();
+    vi.spyOn(telemetryClient, 'connectTelemetryStream').mockImplementation((handlers) => {
+      handlers.onStatus('local');
+      return () => {};
+    });
+    vi.spyOn(telemetryClient, 'fetchSpatialAnomalies').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+    vi.spyOn(telemetryClient, 'fetchH3Summary').mockResolvedValue([]);
   });
 
   it('renders graceful WebGL unsupported error fallback when GPU context is unavailable', () => {
@@ -50,30 +67,27 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(screen.getByText('Estimasi OER')).toBeInTheDocument();
     expect(screen.getByText('Stok CPO')).toBeInTheDocument();
 
-    // Navigate to Zone 2 via keyboard hotkey '2'
     fireEvent.keyDown(window, { key: '2' });
     expect(useMillStore.getState().activeView).toBe('ZONA_2_PROSES');
 
-    // Trigger X-Ray inspection on CPO Tank #2 via hotkey 'x'
     fireEvent.keyDown(window, { key: 'x' });
     expect(useMillStore.getState().selectedAssetId).toBe('cpo_tank_02');
     expect(useMillStore.getState().xrayTankIds.cpo_tank_02).toBe(true);
-    const inspector = screen.getByRole('complementary', { name: /Inspektor aset CPO Storage Tank #2/i });
+    const inspector = screen.getByRole('complementary', {
+      name: /Inspektor aset CPO Storage Tank #2/i,
+    });
     expect(within(inspector).getByRole('heading', { name: 'CPO Storage Tank #2' })).toBeInTheDocument();
     expect(within(inspector).getByRole('button', { name: /Matikan X-Ray Tangki/i })).toBeInTheDocument();
 
-    // Adjust heating coil temperature slider into overheat range (>65 C)
     const tempSlider = screen.getByLabelText(/Suhu Heating Coil/i);
     fireEvent.change(tempSlider, { target: { value: '69' } });
     expect(useMillStore.getState().tick.assets.cpo_tank_02?.temp_c).toBe(69);
     expect(useMillStore.getState().tick.assets.cpo_tank_02?.status).toBe('CRITICAL');
     expect(screen.getByText('Kritis')).toBeInTheDocument();
 
-    // Reset override back to live simulation
     fireEvent.click(screen.getByRole('button', { name: /Kembali ke live/i }));
     expect(useMillStore.getState().tankOverrides.cpo_tank_02).toBeUndefined();
 
-    // Press Escape to close Asset Inspector
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(useMillStore.getState().selectedAssetId).toBeNull();
   });
@@ -83,7 +97,7 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
 
     render(<App />);
 
-    expect(screen.getByText('Simulasi Live')).toBeInTheDocument();
+    expect(screen.getByText('Simulasi Lokal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Jeda$/i }));
     expect(useMillStore.getState().isPaused).toBe(true);
     expect(screen.getByText('Dijeda')).toBeInTheDocument();
@@ -101,5 +115,42 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Siang/i }));
     expect(useMillStore.getState().lightingMode).toBe('night');
+  });
+
+  it('opens Spatial Anomalies drawer via A shortcut and reflects live Go WS connection', async () => {
+    vi.spyOn(webglUtils, 'isWebGLAvailable').mockReturnValue(true);
+    vi.spyOn(telemetryClient, 'connectTelemetryStream').mockImplementation((handlers) => {
+      handlers.onStatus('live');
+      return () => {};
+    });
+    vi.spyOn(telemetryClient, 'fetchSpatialAnomalies').mockResolvedValue({
+      items: [
+        {
+          id: 101,
+          asset_id: 'cpo_tank_02',
+          asset_name: 'CPO Storage Tank #2',
+          zone: 'ZONA_4_HILIR',
+          source: 'VISION_DRONE',
+          anomaly_type: 'ROOF_CORROSION_EARLY',
+          severity: 0.78,
+          message: 'Bercak korosi ringan pada tepi atap Tangki CPO #2',
+          position_3d: [39.5, 0, -0.5],
+          lat: 3.595205,
+          lon: 98.672556,
+          alt: 22.0,
+          h3_index: '8b652a48a01dfff',
+          detected_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('Go Live WS')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(await screen.findByText(/Bercak korosi ringan/i)).toBeInTheDocument();
   });
 });

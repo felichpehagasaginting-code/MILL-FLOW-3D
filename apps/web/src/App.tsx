@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AnomaliesDrawer } from './components/hud/AnomaliesDrawer';
 import { AssetInspector } from './components/hud/AssetInspector';
 import {
   EmptySelectionHint,
@@ -10,6 +11,11 @@ import { TopBar } from './components/hud/TopBar';
 import { ZoneDock } from './components/hud/ZoneDock';
 import { MillScene } from './components/scene/MillScene';
 import { ASSET_MAP, MILL_ZONES } from './domain/millAssets';
+import {
+  connectTelemetryStream,
+  fetchH3Summary,
+  fetchSpatialAnomalies,
+} from './services/telemetryClient';
 import { useMillStore } from './store/useMillStore';
 import { isWebGLAvailable, usePrefersReducedMotion } from './utils/webgl';
 
@@ -20,6 +26,7 @@ export function App() {
   const [canvasKey, setCanvasKey] = useState(0);
 
   const reducedMotion = usePrefersReducedMotion();
+  const connectionMode = useMillStore((state) => state.connectionMode);
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -35,7 +42,38 @@ export function App() {
     setCanvasKey((k) => k + 1);
   }, []);
 
-  // Keyboard shortcuts: 0 = Overview, 1-4 = Zones, X = X-Ray Tank, Esc = Close Inspector
+  // Connect to Go Telemetry WebSocket Hub with automatic local fallback
+  useEffect(() => {
+    return connectTelemetryStream({
+      onStatus: (mode) => useMillStore.getState().setConnectionMode(mode),
+      onTick: (tick) => useMillStore.getState().applyRemoteTick(tick),
+      onAlert: (alert) => useMillStore.getState().pushAnomalyAlert(alert),
+    });
+  }, []);
+
+  // Hydrate initial spatial anomalies & H3 summary as soon as Go backend connects
+  useEffect(() => {
+    if (connectionMode !== 'live') {
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      fetchSpatialAnomalies({ limit: 25 }),
+      fetchH3Summary(),
+    ])
+      .then(([page, h3]) => {
+        if (!cancelled) {
+          useMillStore.getState().setSpatialAnomalies(page.items, page.total, h3);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionMode]);
+
+  // Keyboard shortcuts: 0 = Overview, 1-4 = Zones, N = Day/Night, A = Anomalies, X = X-Ray Tank, Esc = Close
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -65,6 +103,11 @@ export function App() {
         return;
       }
 
+      if (event.key === 'a' || event.key === 'A') {
+        store.toggleAnomaliesPanel();
+        return;
+      }
+
       if (event.key === 'x' || event.key === 'X') {
         const selected = store.selectedAssetId ? ASSET_MAP[store.selectedAssetId] : undefined;
         if (selected?.supportsXray) {
@@ -78,6 +121,8 @@ export function App() {
       if (event.key === 'Escape') {
         if (store.selectedAssetId) {
           store.selectAsset(null);
+        } else if (store.anomaliesPanelOpen) {
+          store.setAnomaliesPanelOpen(false);
         } else if (store.activeView !== 'OVERVIEW') {
           store.resetOverview();
         }
@@ -122,6 +167,7 @@ export function App() {
       {showLoading && <SceneLoadingOverlay />}
 
       <TopBar />
+      <AnomaliesDrawer />
       <EmptySelectionHint />
       <AssetInspector />
       <ZoneDock />

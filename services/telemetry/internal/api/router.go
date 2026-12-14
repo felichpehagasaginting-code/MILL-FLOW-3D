@@ -1,0 +1,417 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/model"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/simulator"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/store"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/ws"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+const maxRequestBodyBytes = 64 * 1024
+
+type Server struct {
+	Store          store.Repository
+	Simulator      *simulator.Simulator
+	Hub            *ws.Hub
+	AllowedOrigins map[string]bool
+	limiter        *ipRateLimiter
+}
+
+type apiErrorBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func NewRouter(s *Server) http.Handler {
+	if s.limiter == nil {
+		s.limiter = newIPRateLimiter(30, time.Minute)
+	}
+
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.RealIP)
+	r.Use(s.corsMiddleware)
+
+	r.Get("/healthz", s.handleHealth)
+	r.Get("/ws/telemetry", s.handleTelemetryWS)
+
+	r.Route("/api", func(apiRouter chi.Router) {
+		apiRouter.Get("/assets", s.handleListAssets)
+		apiRouter.Get("/anomalies/spatial", s.handleQuerySpatialAnomalies)
+		apiRouter.Get("/anomalies/h3-summary", s.handleH3Summary)
+
+		apiRouter.Group(func(writeRouter chi.Router) {
+			writeRouter.Use(s.rateLimitMiddleware)
+			writeRouter.Post("/anomalies", s.handleCreateAnomaly)
+			writeRouter.Post("/tanks/{assetId}/override", s.handleSetTankOverride)
+			writeRouter.Delete("/tanks/{assetId}/override", s.handleClearTankOverride)
+		})
+	})
+
+	return r
+}
+
+func (s *Server) corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && s.isOriginAllowed(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) isOriginAllowed(origin string) bool {
+	if len(s.AllowedOrigins) == 0 {
+		return false
+	}
+	return s.AllowedOrigins[origin]
+}
+
+func (s *Server) rateLimitMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		if !s.limiter.allow(host) {
+			writeError(w, http.StatusTooManyRequests, "RATE_LIMITED", "Terlalu banyak permintaan dalam 1 menit; coba lagi sebentar.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":       "ok",
+		"service":      "mill-flow-telemetry",
+		"storage_mode": s.Store.Mode(),
+		"ws_clients":   s.Hub.ClientCount(),
+		"timestamp":    time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+func (s *Server) handleTelemetryWS(w http.ResponseWriter, r *http.Request) {
+	snap := s.Simulator.Snapshot(time.Now().UTC())
+	initialPayload, _ := json.Marshal(snap)
+	s.Hub.ServeWS(w, r, initialPayload)
+}
+
+func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
+	zone := strings.TrimSpace(r.URL.Query().Get("zone"))
+	if zone != "" && !model.ValidZones[zone] {
+		writeError(w, http.StatusBadRequest, "INVALID_ZONE", "Parameter zone tidak valid.")
+		return
+	}
+
+	assets, err := s.Store.ListAssets(r.Context(), zone)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "STORE_ERROR", "Gagal mengambil daftar aset pabrik.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": assets, "total": len(assets)})
+}
+
+func (s *Server) handleQuerySpatialAnomalies(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	filter := model.SpatialAnomalyFilter{
+		Zone:           strings.TrimSpace(q.Get("zone")),
+		AssetID:        strings.TrimSpace(q.Get("asset_id")),
+		IncludeResolve: q.Get("include_resolved") == "true",
+		Limit:          25,
+		Offset:         0,
+	}
+
+	if filter.Zone != "" && !model.ValidZones[filter.Zone] {
+		writeError(w, http.StatusBadRequest, "INVALID_ZONE", "Parameter zone tidak valid.")
+		return
+	}
+
+	if rawSev := strings.TrimSpace(q.Get("min_severity")); rawSev != "" {
+		sev, err := strconv.ParseFloat(rawSev, 64)
+		if err != nil || math.IsNaN(sev) || sev < 0 || sev > 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_SEVERITY", "Parameter min_severity harus berada di rentang 0.0 sampai 1.0.")
+			return
+		}
+		filter.MinSeverity = sev
+	}
+
+	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+		limit, err := strconv.Atoi(rawLimit)
+		if err != nil || limit < 1 || limit > 200 {
+			writeError(w, http.StatusBadRequest, "INVALID_LIMIT", "Parameter limit harus bilangan bulat 1 sampai 200.")
+			return
+		}
+		filter.Limit = limit
+	}
+
+	if rawOffset := strings.TrimSpace(q.Get("offset")); rawOffset != "" {
+		offset, err := strconv.Atoi(rawOffset)
+		if err != nil || offset < 0 {
+			writeError(w, http.StatusBadRequest, "INVALID_OFFSET", "Parameter offset harus >= 0.")
+			return
+		}
+		filter.Offset = offset
+	}
+
+	rawLat := strings.TrimSpace(q.Get("lat"))
+	rawLon := strings.TrimSpace(q.Get("lon"))
+	rawRad := strings.TrimSpace(q.Get("radius_m"))
+	if rawLat != "" || rawLon != "" || rawRad != "" {
+		if rawLat == "" || rawLon == "" || rawRad == "" {
+			writeError(w, http.StatusBadRequest, "INVALID_RADIUS_FILTER", "Filter spasial membutuhkan lat, lon, dan radius_m secara bersamaan.")
+			return
+		}
+		lat, errLat := strconv.ParseFloat(rawLat, 64)
+		lon, errLon := strconv.ParseFloat(rawLon, 64)
+		rad, errRad := strconv.ParseFloat(rawRad, 64)
+		if errLat != nil || errLon != nil || errRad != nil ||
+			lat < -90 || lat > 90 || lon < -180 || lon > 180 || rad <= 0 || rad > 50000 {
+			writeError(w, http.StatusBadRequest, "INVALID_COORDINATES", "Koordinat lat/lon atau radius_m di luar batas valid.")
+			return
+		}
+		filter.Lat = &lat
+		filter.Lon = &lon
+		filter.RadiusMeters = &rad
+	}
+
+	page, err := s.Store.QueryAnomalies(r.Context(), filter)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "STORE_ERROR", "Gagal mengeksekusi query anomali spasial.")
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleH3Summary(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	zone := strings.TrimSpace(q.Get("zone"))
+	if zone != "" && !model.ValidZones[zone] {
+		writeError(w, http.StatusBadRequest, "INVALID_ZONE", "Parameter zone tidak valid.")
+		return
+	}
+
+	minSev := 0.0
+	if rawSev := strings.TrimSpace(q.Get("min_severity")); rawSev != "" {
+		sev, err := strconv.ParseFloat(rawSev, 64)
+		if err != nil || math.IsNaN(sev) || sev < 0 || sev > 1 {
+			writeError(w, http.StatusBadRequest, "INVALID_SEVERITY", "Parameter min_severity harus 0.0 sampai 1.0.")
+			return
+		}
+		minSev = sev
+	}
+
+	buckets, err := s.Store.SummarizeH3(r.Context(), zone, minSev)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "STORE_ERROR", "Gagal menghitung ringkasan H3.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": buckets})
+}
+
+func (s *Server) handleCreateAnomaly(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	defer func() { _ = r.Body.Close() }()
+
+	var input model.CreateAnomalyInput
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Format JSON request anomali tidak valid.")
+		return
+	}
+
+	input.AssetID = strings.TrimSpace(input.AssetID)
+	input.Source = strings.TrimSpace(input.Source)
+	input.AnomalyType = strings.TrimSpace(input.AnomalyType)
+	input.Message = strings.TrimSpace(input.Message)
+	input.SnapshotURL = strings.TrimSpace(input.SnapshotURL)
+
+	if input.AssetID == "" || len(input.AssetID) > 64 {
+		writeError(w, http.StatusBadRequest, "INVALID_ASSET_ID", "asset_id wajib diisi (maks 64 karakter).")
+		return
+	}
+	if !model.ValidAnomalySources[input.Source] {
+		writeError(w, http.StatusBadRequest, "INVALID_SOURCE", "source harus salah satu dari VISION_DRONE, VISION_CCTV, TELEMETRY_SENSOR, MANUAL_TEST.")
+		return
+	}
+	if input.AnomalyType == "" || len(input.AnomalyType) > 64 {
+		writeError(w, http.StatusBadRequest, "INVALID_ANOMALY_TYPE", "anomaly_type wajib diisi (maks 64 karakter).")
+		return
+	}
+	if math.IsNaN(input.Severity) || input.Severity < 0 || input.Severity > 1 {
+		writeError(w, http.StatusBadRequest, "INVALID_SEVERITY", "severity harus di rentang 0.0 sampai 1.0.")
+		return
+	}
+	if len(input.Message) > 500 {
+		writeError(w, http.StatusBadRequest, "MESSAGE_TOO_LONG", "message maksimal 500 karakter.")
+		return
+	}
+	if input.SnapshotURL != "" {
+		parsed, err := url.ParseRequestURI(input.SnapshotURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			writeError(w, http.StatusBadRequest, "INVALID_SNAPSHOT_URL", "snapshot_url harus berupa URL http/https valid.")
+			return
+		}
+	}
+
+	created, err := s.Store.CreateAnomaly(r.Context(), input)
+	if errors.Is(err, store.ErrAssetNotFound) {
+		writeError(w, http.StatusNotFound, "ASSET_NOT_FOUND", "asset_id tidak ditemukan di master aset pabrik.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "STORE_ERROR", "Gagal menyimpan anomali spasial.")
+		return
+	}
+
+	// Immediately broadcast ANOMALY_ALERT over WebSocket Hub
+	alert := model.AnomalyAlert{
+		Type:        "ANOMALY_ALERT",
+		ID:          fmt.Sprintf("anom-%d", created.ID),
+		NumericID:   created.ID,
+		AssetID:     created.AssetID,
+		AssetName:   created.AssetName,
+		Zone:        created.Zone,
+		Source:      created.Source,
+		AnomalyType: created.AnomalyType,
+		Severity:    created.Severity,
+		Position3D:  created.Position3D,
+		H3Index:     created.H3Index,
+		Message:     created.Message,
+		DetectedAt:  created.DetectedAt,
+	}
+	_ = s.Hub.BroadcastJSON(alert)
+
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) handleSetTankOverride(w http.ResponseWriter, r *http.Request) {
+	assetID := chi.URLParam(r, "assetId")
+	if !simulator.IsValidTankID(assetID) {
+		writeError(w, http.StatusNotFound, "TANK_NOT_FOUND", "Tangki CPO tidak ditemukan.")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	defer func() { _ = r.Body.Close() }()
+
+	var input model.TankOverride
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Body override tangki tidak valid.")
+		return
+	}
+	if input.LevelPct == nil && input.TempC == nil {
+		writeError(w, http.StatusBadRequest, "EMPTY_OVERRIDE", "Setidaknya level_pct atau temp_c wajib diisi.")
+		return
+	}
+	if input.LevelPct != nil && (*input.LevelPct < 0.02 || *input.LevelPct > 0.99) {
+		writeError(w, http.StatusBadRequest, "INVALID_LEVEL", "level_pct harus di rentang 0.02 sampai 0.99.")
+		return
+	}
+	if input.TempC != nil && (*input.TempC < 30 || *input.TempC > 80) {
+		writeError(w, http.StatusBadRequest, "INVALID_TEMP", "temp_c harus di rentang 30 sampai 80 C.")
+		return
+	}
+
+	s.Simulator.SetTankOverride(assetID, input)
+	snap := s.Simulator.Snapshot(time.Now().UTC())
+	_ = s.Hub.BroadcastJSON(snap)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"asset_id": assetID,
+		"asset":    snap.Assets[assetID],
+	})
+}
+
+func (s *Server) handleClearTankOverride(w http.ResponseWriter, r *http.Request) {
+	assetID := chi.URLParam(r, "assetId")
+	if !simulator.IsValidTankID(assetID) {
+		writeError(w, http.StatusNotFound, "TANK_NOT_FOUND", "Tangki CPO tidak ditemukan.")
+		return
+	}
+
+	s.Simulator.ClearTankOverride(assetID)
+	snap := s.Simulator.Snapshot(time.Now().UTC())
+	_ = s.Hub.BroadcastJSON(snap)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"asset_id": assetID,
+		"asset":    snap.Assets[assetID],
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	var body apiErrorBody
+	body.Error.Code = code
+	body.Error.Message = message
+	writeJSON(w, status, body)
+}
+
+type ipRateLimiter struct {
+	mu      sync.Mutex
+	maxReq  int
+	window  time.Duration
+	buckets map[string][]time.Time
+}
+
+func newIPRateLimiter(maxReq int, window time.Duration) *ipRateLimiter {
+	return &ipRateLimiter{
+		maxReq:  maxReq,
+		window:  window,
+		buckets: make(map[string][]time.Time),
+	}
+}
+
+func (l *ipRateLimiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	cutoff := now.Add(-l.window)
+	prev := l.buckets[key]
+	kept := prev[:0]
+	for _, ts := range prev {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) >= l.maxReq {
+		l.buckets[key] = kept
+		return false
+	}
+	l.buckets[key] = append(kept, now)
+	return true
+}

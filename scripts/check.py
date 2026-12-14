@@ -5,8 +5,8 @@ from pathlib import Path
 def git(*a):
     return subprocess.run(["git", *a], capture_output=True, check=True).stdout
 
-def run_step(cmd, label, ok_codes=(0,)):
-    if subprocess.run(cmd).returncode not in ok_codes:
+def run_step(cmd, label, ok_codes=(0,), cwd=None):
+    if subprocess.run(cmd, cwd=cwd).returncode not in ok_codes:
         sys.exit("GAGAL: " + label)
 
 every = "--all" in sys.argv
@@ -41,12 +41,16 @@ if Path("Cargo.toml").exists():
     if every:
         run_step([cargo, "build"], "cargo build")
 
-if Path("go.mod").exists():
+go_mods = [p for p in [Path("go.mod"), *sorted(Path("services").glob("*/go.mod"))] if p.exists()]
+if go_mods:
     go = shutil.which("go") or sys.exit("go tidak ditemukan")
-    run_step([go, "vet", "./..."], "go vet")
-    run_step([go, "test", "./..."], "go test")
-    if every:
-        run_step([go, "build", "./..."], "go build")
+    for mod in go_mods:
+        mod_dir = str(mod.parent)
+        prefix = f"{mod_dir}: " if mod_dir != "." else ""
+        run_step([go, "vet", "./..."], prefix + "go vet", cwd=mod_dir)
+        run_step([go, "test", "./..."], prefix + "go test", cwd=mod_dir)
+        if every:
+            run_step([go, "build", "./..."], prefix + "go build", cwd=mod_dir)
 
 if Path("pyproject.toml").exists() or Path("requirements.txt").exists():
     ruff = shutil.which("ruff") or sys.exit("GAGAL: ruff tidak ditemukan (install: pip install ruff)")

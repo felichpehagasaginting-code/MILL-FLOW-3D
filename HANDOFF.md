@@ -1,16 +1,16 @@
 # Handoff
-Task: Fase 1 — Spatial Command Center & Interactive 3D PKS (MILL-FLOW 3D)
-Branch: feat/phase-1-spatial-command-center
+Task: Fase 2 — Real-Time Telemetry Backbone & Spatial DB (MILL-FLOW 3D)
+Branch: feat/phase-2-telemetry-backbone
 Selesai dan sudah diverifikasi:
-- Fondasi monorepo pnpm (`apps/web`) dengan React 19, TypeScript 6.0, Vite 8, Three.js / R3F, Tailwind CSS v4, Zustand, Vitest, ESLint.
-- Katalog 12 aset PKS (4 zona) + simulator fisika lokal (`evaluateTriplePeakSterilizer`, `computeCpoMassDeltaTons`, `stepTelemetrySimulator`) mengikuti kontrak `TELEMETRY_TICK`.
-- Scene 3D 4 zona, Animated Flow Pipes (custom UV-scrolling GLSL shader), Camera Fly-To Controller + pintasan keyboard (`0`, `1`-`4`, `X`, `Esc`).
-- X-Ray Volumetric CPO Tank Shader (Fresnel shell + cairan CPO beriak + gradien warna suhu + koil pemanas internal).
-- Industrial Dark HUD desktop (1440px) & mobile (375px), Asset Inspector + slider simulasi uji, serta loading/empty/error states (WebGL fallback + ErrorBoundary).
-- Verifikasi: `pnpm run lint`, `pnpm run typecheck`, `pnpm run test` (8/8), `pnpm run build`, `python scripts/check.py --all`, serta visual audit headless Chrome di 1440px dan 375px (`CONSOLE_ERRORS=0`, `PAGE_ERRORS=0`, nol overflow).
+- Infrastruktur lokal `docker-compose.yml` + `infra/postgres/Dockerfile` (PostgreSQL 16 + PostGIS 3.4 + `postgresql-16-h3`) + Redis 7 + `infra/postgres/init-db.sh`.
+- Migrasi SQL berversi `0001_init_spatial.up/down.sql` & `0002_seed_mill_assets.up/down.sql` untuk 12 aset PKS (4 zona) dan `spatial_anomalies`.
+- Backend Go (`services/telemetry`): Physics-Informed Telemetry Simulator, WebSocket Hub (`coder/websocket`, 5 Hz `TELEMETRY_TICK` & `ANOMALY_ALERT`), REST Spatial API (`chi/v5`), Dual Store (`PostgresStore` PostGIS/H3 + `MemoryStore` fallback), rate limiter & CORS allowlist.
+- Integrasi Frontend (`apps/web`): WebSocket live client + auto-reconnect (`Go Live WS` vs `Simulasi Lokal`), drawer **Anomali Spasial & H3** (`A`) dengan filter zona/severity + fly-to, sinkronisasi tank override ke Go, dan *3D Spatial Anomaly Beacon*.
+- Pembaruan `scripts/check.py` dan `.github/workflows/ci.yml` untuk otomatis menjalankan `go vet`, `go test`, dan `go build` di `services/telemetry`.
+- Verifikasi: `pnpm run lint`, `pnpm run typecheck`, `pnpm run test` (14/14), `pnpm run build`, `go vet`, `go test` (8/8), `go build`, `python scripts/check.py --all`, dan E2E live Go server + Frontend di headless Chrome (`1440px` & `375px`).
 Gagal / sudah dicoba:
-- TypeScript 7.0.2 tidak didukung `typescript-eslint@8.75.0` -> dipin ke `typescript@6.0.3`.
-- Docker belum terinstall di mesin lokal (catatan untuk Fase 2: PostGIS + `h3-pg` + Redis).
+- Eksekusi `docker compose up` & pengujian langsung terhadap daemon PostgreSQL/PostGIS belum bisa dijalankan di mesin ini karena Docker belum terinstall.
 Langkah berikutnya:
-- Review & merge `feat/phase-1-spatial-command-center` ke `main` jika disetujui.
-- Mulai Fase 2: Go Telemetry Simulator + WebSocket Hub + PostgreSQL/PostGIS/`h3-pg` (pastikan Docker atau PostgreSQL lokal tersedia).
+- Merge `feat/phase-2-telemetry-backbone` ke `main` dan push ke GitHub jika disetujui.
+- (Opsional) Install Docker Desktop dan jalankan `docker compose up -d` untuk memverifikasi `PostgresStore` secara live terhadap PostGIS + `h3-pg`.
+- Lanjut ke Fase 3: Python Vision Worker (FastAPI + ONNX Runtime), 2D-to-3D Backprojection & PiP Vision Feed.

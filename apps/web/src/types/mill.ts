@@ -8,6 +8,60 @@ export type CameraViewId = 'OVERVIEW' | ZoneId;
 
 export type LightingMode = 'night' | 'day';
 
+export type ConnectionMode = 'local' | 'connecting' | 'live';
+
+export interface SpatialAnomaly {
+  id: number;
+  asset_id: string;
+  asset_name: string;
+  zone: ZoneId;
+  source: 'VISION_DRONE' | 'VISION_CCTV' | 'TELEMETRY_SENSOR' | 'MANUAL_TEST';
+  anomaly_type: string;
+  severity: number;
+  message: string;
+  position_3d: Vec3;
+  lat: number;
+  lon: number;
+  alt: number;
+  h3_index: string;
+  snapshot_url?: string;
+  detected_at: string;
+  resolved_at?: string | null;
+}
+
+export interface SpatialAnomalyPage {
+  items: SpatialAnomaly[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface H3SummaryBucket {
+  h3_index: string;
+  zone: ZoneId;
+  count: number;
+  max_severity: number;
+  avg_severity: number;
+  lat: number;
+  lon: number;
+}
+
+export interface AnomalyAlertMessage {
+  type: 'ANOMALY_ALERT';
+  id: string;
+  numeric_id: number;
+  asset_id: string;
+  asset_name: string;
+  zone: ZoneId;
+  source: SpatialAnomaly['source'];
+  anomaly_type: string;
+  severity: number;
+  position_3d: Vec3;
+  h3_index: string;
+  message: string;
+  detected_at: string;
+}
+
 export type TruckCyclePhase =
   | 'APPROACHING'
   | 'WEIGHING'

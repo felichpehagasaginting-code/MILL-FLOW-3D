@@ -7,16 +7,23 @@ import {
   type SimulatorState,
 } from '../domain/telemetrySimulator';
 import { evaluateTruckCycle } from '../domain/truckCycle';
+import {
+  clearRemoteTankOverride,
+  syncRemoteTankOverride,
+} from '../services/telemetryClient';
 import type {
+  AnomalyAlertMessage,
   CameraViewId,
+  ConnectionMode,
+  H3SummaryBucket,
   LightingMode,
+  SpatialAnomaly,
   TankOverride,
   TelemetryTick,
   TruckLiveStatus,
 } from '../types/mill';
 
 const MAX_HISTORY_POINTS = 40;
-// Start truck cycle at 6.5s so evaluator immediately sees live weighing + movement in the first 3 seconds
 const INITIAL_TRUCK_TIME_SEC = 6.2;
 
 interface MillStoreState {
@@ -24,6 +31,7 @@ interface MillStoreState {
   selectedAssetId: string | null;
   hoveredAssetId: string | null;
   lightingMode: LightingMode;
+  connectionMode: ConnectionMode;
   xrayTankIds: Record<string, boolean>;
   tankOverrides: Record<string, TankOverride>;
   cameraRequestId: number;
@@ -33,12 +41,26 @@ interface MillStoreState {
   sterilizerHistory: number[];
   truckElapsedSec: number;
   truckStatus: TruckLiveStatus;
+  anomalies: SpatialAnomaly[];
+  anomaliesTotal: number;
+  h3Summary: H3SummaryBucket[];
+  anomaliesPanelOpen: boolean;
 
   selectView: (view: CameraViewId) => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
   setLightingMode: (mode: LightingMode) => void;
   toggleLightingMode: () => void;
+  setConnectionMode: (mode: ConnectionMode) => void;
+  applyRemoteTick: (tick: TelemetryTick) => void;
+  setSpatialAnomalies: (
+    items: SpatialAnomaly[],
+    total: number,
+    h3Summary?: H3SummaryBucket[],
+  ) => void;
+  pushAnomalyAlert: (alert: AnomalyAlertMessage) => void;
+  toggleAnomaliesPanel: () => void;
+  setAnomaliesPanelOpen: (open: boolean) => void;
   toggleTankXray: (assetId: string) => void;
   setAllTanksXray: (enabled: boolean) => void;
   setTankOverride: (assetId: string, patch: TankOverride) => void;
@@ -46,6 +68,7 @@ interface MillStoreState {
   togglePause: () => void;
   jumpTruckStage: (stage: 'WEIGHING' | 'DUMPING') => void;
   stepSimulation: (dtSeconds: number, syncTruckSec?: number) => void;
+  syncTruckOnly: (truckSec: number) => void;
   resetOverview: () => void;
 }
 
@@ -83,11 +106,12 @@ function buildInitialTelemetry(): {
 
 const initial = buildInitialTelemetry();
 
-export const useMillStore = create<MillStoreState>((set) => ({
+export const useMillStore = create<MillStoreState>((set, get) => ({
   activeView: 'OVERVIEW',
   selectedAssetId: null,
   hoveredAssetId: null,
   lightingMode: 'night',
+  connectionMode: 'local',
   xrayTankIds: {},
   tankOverrides: {},
   cameraRequestId: 0,
@@ -97,6 +121,10 @@ export const useMillStore = create<MillStoreState>((set) => ({
   sterilizerHistory: initial.sterilizerHistory,
   truckElapsedSec: INITIAL_TRUCK_TIME_SEC,
   truckStatus: buildTruckStatus(INITIAL_TRUCK_TIME_SEC),
+  anomalies: [],
+  anomaliesTotal: 0,
+  h3Summary: [],
+  anomaliesPanelOpen: false,
 
   selectView: (view) =>
     set((state) => ({
@@ -119,10 +147,15 @@ export const useMillStore = create<MillStoreState>((set) => ({
         ? { ...state.xrayTankIds, [assetId]: true }
         : state.xrayTankIds;
 
+      // On narrow mobile screens, close the anomalies bottom sheet so panels never stack
+      const isNarrowViewport =
+        typeof window !== 'undefined' && window.innerWidth < 640;
+
       return {
         selectedAssetId: assetId,
         activeView: asset.zone,
         xrayTankIds: nextXray,
+        anomaliesPanelOpen: isNarrowViewport ? false : state.anomaliesPanelOpen,
         cameraRequestId: state.cameraRequestId + 1,
       };
     }),
@@ -135,6 +168,73 @@ export const useMillStore = create<MillStoreState>((set) => ({
     set((state) => ({
       lightingMode: state.lightingMode === 'night' ? 'day' : 'night',
     })),
+
+  setConnectionMode: (mode) => set({ connectionMode: mode }),
+
+  applyRemoteTick: (tick) =>
+    set((state) => {
+      if (state.isPaused) {
+        return state;
+      }
+      const pressure = tick.assets.sterilizer_01?.pressure_bar ?? 0;
+      const sterilizerHistory =
+        state.sterilizerHistory.length >= MAX_HISTORY_POINTS
+          ? [...state.sterilizerHistory.slice(1), pressure]
+          : [...state.sterilizerHistory, pressure];
+
+      return {
+        tick,
+        sterilizerHistory,
+      };
+    }),
+
+  setSpatialAnomalies: (items, total, h3Summary) =>
+    set((state) => ({
+      anomalies: items,
+      anomaliesTotal: total,
+      h3Summary: h3Summary ?? state.h3Summary,
+    })),
+
+  pushAnomalyAlert: (alert) =>
+    set((state) => {
+      const exists = state.anomalies.some((item) => item.id === alert.numeric_id);
+      if (exists) {
+        return state;
+      }
+      const converted: SpatialAnomaly = {
+        id: alert.numeric_id,
+        asset_id: alert.asset_id,
+        asset_name: alert.asset_name,
+        zone: alert.zone,
+        source: alert.source,
+        anomaly_type: alert.anomaly_type,
+        severity: alert.severity,
+        message: alert.message,
+        position_3d: alert.position_3d,
+        lat: 0,
+        lon: 0,
+        alt: 0,
+        h3_index: alert.h3_index,
+        detected_at: alert.detected_at,
+      };
+      return {
+        anomalies: [converted, ...state.anomalies].slice(0, 50),
+        anomaliesTotal: state.anomaliesTotal + 1,
+      };
+    }),
+
+  toggleAnomaliesPanel: () =>
+    set((state) => {
+      const nextOpen = !state.anomaliesPanelOpen;
+      const isNarrowViewport =
+        typeof window !== 'undefined' && window.innerWidth < 640;
+      return {
+        anomaliesPanelOpen: nextOpen,
+        selectedAssetId: nextOpen && isNarrowViewport ? null : state.selectedAssetId,
+      };
+    }),
+
+  setAnomaliesPanelOpen: (open) => set({ anomaliesPanelOpen: open }),
 
   toggleTankXray: (assetId) =>
     set((state) => ({
@@ -153,7 +253,7 @@ export const useMillStore = create<MillStoreState>((set) => ({
       return { xrayTankIds: next };
     }),
 
-  setTankOverride: (assetId, patch) =>
+  setTankOverride: (assetId, patch) => {
     set((state) => {
       const mergedOverrides: Record<string, TankOverride> = {
         ...state.tankOverrides,
@@ -165,20 +265,32 @@ export const useMillStore = create<MillStoreState>((set) => ({
       const { tick } = stepTelemetrySimulator(state.simState, 0, mergedOverrides);
       return {
         tankOverrides: mergedOverrides,
-        tick,
+        tick: state.connectionMode === 'live' ? state.tick : tick,
       };
-    }),
+    });
 
-  clearTankOverride: (assetId) =>
+    if (get().connectionMode === 'live') {
+      void syncRemoteTankOverride(assetId, patch).catch(() => {
+        // Fallback silently if backend temporarily drops during drag
+      });
+    }
+  },
+
+  clearTankOverride: (assetId) => {
     set((state) => {
       const nextOverrides = { ...state.tankOverrides };
       delete nextOverrides[assetId];
       const { tick } = stepTelemetrySimulator(state.simState, 0, nextOverrides);
       return {
         tankOverrides: nextOverrides,
-        tick,
+        tick: state.connectionMode === 'live' ? state.tick : tick,
       };
-    }),
+    });
+
+    if (get().connectionMode === 'live') {
+      void clearRemoteTankOverride(assetId).catch(() => {});
+    }
+  },
 
   togglePause: () => set((state) => ({ isPaused: !state.isPaused })),
 
@@ -219,6 +331,17 @@ export const useMillStore = create<MillStoreState>((set) => ({
         sterilizerHistory,
         truckElapsedSec: nextTruckSec,
         truckStatus: buildTruckStatus(nextTruckSec),
+      };
+    }),
+
+  syncTruckOnly: (truckSec) =>
+    set((state) => {
+      if (state.isPaused) {
+        return state;
+      }
+      return {
+        truckElapsedSec: truckSec,
+        truckStatus: buildTruckStatus(truckSec),
       };
     }),
 

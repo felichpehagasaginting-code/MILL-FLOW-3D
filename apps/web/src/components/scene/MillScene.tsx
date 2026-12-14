@@ -35,7 +35,11 @@ function SimulationTicker() {
 
     accumulatorRef.current += dt;
     if (accumulatorRef.current >= 0.16) {
-      store.stepSimulation(accumulatorRef.current, liveClock.truckElapsedSec);
+      if (store.connectionMode === 'live') {
+        store.syncTruckOnly(liveClock.truckElapsedSec);
+      } else {
+        store.stepSimulation(accumulatorRef.current, liveClock.truckElapsedSec);
+      }
       accumulatorRef.current = 0;
     }
   });
