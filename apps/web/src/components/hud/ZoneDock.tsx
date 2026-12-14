@@ -1,0 +1,69 @@
+import { Compass, Factory } from 'lucide-react';
+import { MILL_ZONES } from '../../domain/millAssets';
+import { useMillStore } from '../../store/useMillStore';
+
+export function ZoneDock() {
+  const activeView = useMillStore((state) => state.activeView);
+  const selectedAssetId = useMillStore((state) => state.selectedAssetId);
+  const selectView = useMillStore((state) => state.selectView);
+
+  return (
+    <nav
+      aria-label="Navigasi zona pabrik"
+      className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pt-2 sm:px-4"
+    >
+      <div className="pointer-events-auto mx-auto max-w-[940px] rounded-lg border border-[#243040] bg-[#121820]/95 p-1.5 shadow-lg">
+        <div className="thin-scroll flex items-center gap-1.5 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => selectView('OVERVIEW')}
+            aria-current={activeView === 'OVERVIEW' && !selectedAssetId ? 'page' : undefined}
+            className={`inline-flex h-11 shrink-0 items-center gap-2 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              activeView === 'OVERVIEW' && !selectedAssetId
+                ? 'bg-[#E5A00D] text-[#0B0F14]'
+                : 'bg-[#18212C] text-[#EDF2F7] hover:bg-[#1F2B3A]'
+            }`}
+          >
+            <Compass className="h-4 w-4" aria-hidden="true" />
+            <span>Overview</span>
+            <kbd
+              className={`hidden rounded px-1.5 py-0.5 font-mono-num text-[10px] sm:inline-block ${
+                activeView === 'OVERVIEW' && !selectedAssetId
+                  ? 'bg-[#0B0F14]/20 text-[#0B0F14]'
+                  : 'bg-[#0B0F14] text-[#94A3B8]'
+              }`}
+            >
+              0
+            </kbd>
+          </button>
+
+          {MILL_ZONES.map((zone) => {
+            const isActive = activeView === zone.id;
+            return (
+              <button
+                key={zone.id}
+                type="button"
+                onClick={() => selectView(zone.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`inline-flex h-11 shrink-0 items-center gap-2 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+                  isActive
+                    ? 'border border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
+                    : 'border border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155] hover:bg-[#1F2B3A]'
+                }`}
+              >
+                <Factory className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                <span className="whitespace-nowrap">{zone.shortLabel}</span>
+                <span className="hidden text-[#94A3B8] lg:inline">
+                  · {zone.name.split('—')[0]?.trim()}
+                </span>
+                <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
+                  {zone.hotkey}
+                </kbd>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+}

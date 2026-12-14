@@ -1,0 +1,96 @@
+export type ZoneId =
+  | 'ZONA_1_HULU'
+  | 'ZONA_2_PROSES'
+  | 'ZONA_3_PEMURNIAN'
+  | 'ZONA_4_HILIR';
+
+export type CameraViewId = 'OVERVIEW' | ZoneId;
+
+export type AssetType =
+  | 'WEIGHBRIDGE'
+  | 'LOADING_RAMP'
+  | 'STERILIZER'
+  | 'THRESHER'
+  | 'DIGESTER_PRESS'
+  | 'SAND_TRAP'
+  | 'CST'
+  | 'VACUUM_DRYER'
+  | 'CPO_TANK';
+
+export type OperationalStatus = 'OPTIMAL' | 'WARNING' | 'CRITICAL';
+
+export type Vec3 = [number, number, number];
+
+export interface ZoneDefinition {
+  id: ZoneId;
+  shortLabel: string;
+  name: string;
+  subtitle: string;
+  hotkey: string;
+  cameraPosition: Vec3;
+  cameraTarget: Vec3;
+  boundsCenter: Vec3;
+  boundsSize: [number, number];
+}
+
+export interface AssetDefinition {
+  asset_id: string;
+  name: string;
+  zone: ZoneId;
+  asset_type: AssetType;
+  position: Vec3;
+  cameraPosition: Vec3;
+  cameraTarget: Vec3;
+  capacityTons?: number;
+  description: string;
+  supportsXray?: boolean;
+}
+
+export interface AssetTelemetry {
+  status: OperationalStatus;
+  pressure_bar?: number;
+  temp_c?: number;
+  rpm?: number;
+  level_pct?: number;
+  ffa_pct?: number;
+  moisture_pct?: number;
+  tons?: number;
+  flow_rate?: number;
+  throughput_tph?: number;
+  queue_trucks?: number;
+  unripe_pct?: number;
+  oer_loss_pct?: number;
+  cycle_phase?: string;
+}
+
+export interface GlobalMetrics {
+  tbs_intake_tph: number;
+  estimated_oer_pct: number;
+  total_cpo_stock_tons: number;
+}
+
+/**
+ * Mirrors the WebSocket TELEMETRY_TICK contract defined in technical_specification_spec.md
+ * so Phase 2 can swap the local physics simulator with the Go WebSocket stream directly.
+ */
+export interface TelemetryTick {
+  type: 'TELEMETRY_TICK';
+  timestamp: number;
+  global_metrics: GlobalMetrics;
+  assets: Record<string, AssetTelemetry>;
+}
+
+export interface TankOverride {
+  level_pct?: number;
+  temp_c?: number;
+}
+
+export interface PipeRouteDefinition {
+  id: string;
+  label: string;
+  sourceAssetId: string;
+  targetAssetId: string;
+  points: Vec3[];
+  radius: number;
+  kind: 'STEAM' | 'CRUDE_OIL' | 'PURE_CPO';
+}

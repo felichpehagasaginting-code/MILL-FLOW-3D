@@ -1,0 +1,117 @@
+import { useCallback, type ReactNode } from 'react';
+import { Html } from '@react-three/drei';
+import type { ThreeEvent } from '@react-three/fiber';
+import { ASSET_MAP } from '../../domain/millAssets';
+import { useMillStore } from '../../store/useMillStore';
+
+interface InteractiveAssetProps {
+  assetId: string;
+  position: [number, number, number];
+  ringRadius?: number;
+  labelHeight?: number;
+  children: ReactNode;
+}
+
+export function InteractiveAsset({
+  assetId,
+  position,
+  ringRadius = 3.2,
+  labelHeight = 6.5,
+  children,
+}: InteractiveAssetProps) {
+  const selectedAssetId = useMillStore((state) => state.selectedAssetId);
+  const hoveredAssetId = useMillStore((state) => state.hoveredAssetId);
+  const selectAsset = useMillStore((state) => state.selectAsset);
+  const setHoveredAsset = useMillStore((state) => state.setHoveredAsset);
+  const status = useMillStore((state) => state.tick.assets[assetId]?.status ?? 'OPTIMAL');
+
+  const isSelected = selectedAssetId === assetId;
+  const isHovered = hoveredAssetId === assetId;
+  const asset = ASSET_MAP[assetId];
+
+  const handleClick = useCallback(
+    (event: ThreeEvent<MouseEvent>) => {
+      event.stopPropagation();
+      selectAsset(assetId);
+    },
+    [assetId, selectAsset],
+  );
+
+  const handlePointerOver = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      setHoveredAsset(assetId);
+      document.body.style.cursor = 'pointer';
+    },
+    [assetId, setHoveredAsset],
+  );
+
+  const handlePointerOut = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      if (useMillStore.getState().hoveredAssetId === assetId) {
+        setHoveredAsset(null);
+      }
+      document.body.style.cursor = 'auto';
+    },
+    [assetId, setHoveredAsset],
+  );
+
+  const ringColor =
+    status === 'CRITICAL'
+      ? '#E5484D'
+      : isSelected
+        ? '#E5A00D'
+        : isHovered
+          ? '#7CC4FA'
+          : '#243040';
+
+  const showRing = isSelected || isHovered || status !== 'OPTIMAL';
+
+  return (
+    <group
+      name={assetId}
+      position={position}
+      onClick={handleClick}
+      onPointerOver={handlePointerOver}
+      onPointerOut={handlePointerOut}
+    >
+      {children}
+
+      {showRing && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
+          <ringGeometry args={[ringRadius * 0.9, ringRadius, 48]} />
+          <meshBasicMaterial
+            color={ringColor}
+            transparent
+            opacity={isSelected ? 0.9 : 0.65}
+          />
+        </mesh>
+      )}
+
+      {isHovered && !isSelected && asset && (
+        <Html
+          position={[0, labelHeight, 0]}
+          center
+          zIndexRange={[5, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div className="whitespace-nowrap rounded border border-[#243040] bg-[#121820]/95 px-2.5 py-1 text-xs font-medium text-[#EDF2F7] shadow-lg">
+            <span
+              className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle"
+              style={{
+                backgroundColor:
+                  status === 'CRITICAL'
+                    ? '#E5484D'
+                    : status === 'WARNING'
+                      ? '#E5A00D'
+                      : '#2BB673',
+              }}
+            />
+            {asset.name}
+          </div>
+        </Html>
+      )}
+    </group>
+  );
+}

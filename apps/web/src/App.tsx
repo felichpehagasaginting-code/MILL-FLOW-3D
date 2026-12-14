@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { AssetInspector } from './components/hud/AssetInspector';
+import {
+  EmptySelectionHint,
+  SceneErrorFallback,
+  SceneLoadingOverlay,
+} from './components/hud/SceneOverlays';
+import { TopBar } from './components/hud/TopBar';
+import { ZoneDock } from './components/hud/ZoneDock';
+import { MillScene } from './components/scene/MillScene';
+import { ASSET_MAP, MILL_ZONES } from './domain/millAssets';
+import { useMillStore } from './store/useMillStore';
+import { isWebGLAvailable, usePrefersReducedMotion } from './utils/webgl';
+
+export function App() {
+  const [webglSupported] = useState<boolean>(() => isWebGLAvailable());
+  const [sceneReady, setSceneReady] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
+  const [canvasKey, setCanvasKey] = useState(0);
+
+  const reducedMotion = usePrefersReducedMotion();
+
+  const handleSceneReady = useCallback(() => {
+    setSceneReady(true);
+  }, []);
+
+  const handleContextLost = useCallback(() => {
+    setContextLost(true);
+  }, []);
+
+  const handleRetryCanvas = useCallback(() => {
+    setContextLost(false);
+    setSceneReady(false);
+    setCanvasKey((k) => k + 1);
+  }, []);
+
+  // Keyboard shortcuts: 0 = Overview, 1-4 = Zones, X = X-Ray Tank, Esc = Close Inspector
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isFormControl =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT';
+      if (isFormControl || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+
+      const store = useMillStore.getState();
+
+      if (event.key === '0') {
+        store.resetOverview();
+        return;
+      }
+
+      const matchedZone = MILL_ZONES.find((z) => z.hotkey === event.key);
+      if (matchedZone) {
+        store.selectView(matchedZone.id);
+        return;
+      }
+
+      if (event.key === 'x' || event.key === 'X') {
+        const selected = store.selectedAssetId ? ASSET_MAP[store.selectedAssetId] : undefined;
+        if (selected?.supportsXray) {
+          store.toggleTankXray(selected.asset_id);
+        } else {
+          store.selectAsset('cpo_tank_02');
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (store.selectedAssetId) {
+          store.selectAsset(null);
+        } else if (store.activeView !== 'OVERVIEW') {
+          store.resetOverview();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const showLoading = webglSupported && !contextLost && !sceneReady;
+
+  return (
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#0B0F14] text-[#EDF2F7]">
+      <main aria-label="Viewport 3D Pabrik Kelapa Sawit" className="h-full w-full">
+        {!webglSupported ? (
+          <SceneErrorFallback reason="unsupported" onRetry={handleRetryCanvas} />
+        ) : contextLost ? (
+          <SceneErrorFallback reason="context-lost" onRetry={handleRetryCanvas} />
+        ) : (
+          <ErrorBoundary
+            fallback={(reset) => (
+              <SceneErrorFallback
+                reason="runtime"
+                onRetry={() => {
+                  reset();
+                  handleRetryCanvas();
+                }}
+              />
+            )}
+          >
+            <MillScene
+              key={canvasKey}
+              reducedMotion={reducedMotion}
+              onSceneReady={handleSceneReady}
+              onContextLost={handleContextLost}
+            />
+          </ErrorBoundary>
+        )}
+      </main>
+
+      {showLoading && <SceneLoadingOverlay />}
+
+      <TopBar />
+      <EmptySelectionHint />
+      <AssetInspector />
+      <ZoneDock />
+    </div>
+  );
+}
+
+export default App;

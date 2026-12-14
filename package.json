@@ -1,0 +1,12 @@
+{
+  "name": "mill-flow-3d",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "pnpm --filter @mill-flow/web dev",
+    "build": "pnpm --filter @mill-flow/web build",
+    "lint": "pnpm --filter @mill-flow/web lint",
+    "typecheck": "pnpm --filter @mill-flow/web typecheck",
+    "test": "pnpm --filter @mill-flow/web test"
+  }
+}

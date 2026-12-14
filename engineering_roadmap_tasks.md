@@ -7,12 +7,12 @@ Dokumen ini memecah pembangunan **MILL-FLOW 3D** menjadi 4 fase terstruktur. Set
 ## Fase 1: Spatial Command Center & Interactive 3D PKS (Minggu 1–2)
 **Target:** Antarmuka *dark-mode* dengan model 3D 4 zona PKS (Hulu ke Hilir), navigasi kamera mulus, dan efek X-Ray tangki CPO.
 
-- [ ] **[P0] Setup Monorepo & Frontend Stack:** Inisialisasi proyek React + TypeScript + Vite + React Three Fiber (R3F) + Tailwind CSS.
-- [ ] **[P0] Layout 3D 4 Zona PKS:** Buat *scene* 3D modular untuk Zona 1 (Weighbridge & Loading Ramp), Zona 2 (Sterilizer, Thresher, Press), Zona 3 (Clarification), dan Zona 4 (CPO Tank Farm).
-- [ ] **[P0] Camera Fly-To Controller:** Implementasi transisi kamera sinematik (`gsap` / `camera-controls`) saat user memilih zona atau mengklik aset tertentu.
-- [ ] **[P0] X-Ray Volumetric Tank Shader:** Tulis *custom shader* Fresnel + cairan dinamis di dalam tangki CPO yang bereaksi terhadap prop `level_pct` dan `temp_c`.
-- [ ] **[P1] Animated Flow Pipes:** Implementasi *UV-scrolling shader* pada pipa penghubung antar zona untuk memvisualisasikan aliran proses.
-- [ ] **[P1] Industrial Dark HUD:** Bangun panel *overlay* kiri/kanan untuk metrik global (TBS Intake, OER, Total CPO) dan *inspector panel* saat mesin diklik.
+- [x] **[P0] Setup Monorepo & Frontend Stack:** Inisialisasi proyek React + TypeScript + Vite + React Three Fiber (R3F) + Tailwind CSS.
+- [x] **[P0] Layout 3D 4 Zona PKS:** Buat *scene* 3D modular untuk Zona 1 (Weighbridge & Loading Ramp), Zona 2 (Sterilizer, Thresher, Press), Zona 3 (Clarification), dan Zona 4 (CPO Tank Farm).
+- [x] **[P0] Camera Fly-To Controller:** Implementasi transisi kamera sinematik (`gsap` / `camera-controls`) saat user memilih zona atau mengklik aset tertentu.
+- [x] **[P0] X-Ray Volumetric Tank Shader:** Tulis *custom shader* Fresnel + cairan dinamis di dalam tangki CPO yang bereaksi terhadap prop `level_pct` dan `temp_c`.
+- [x] **[P1] Animated Flow Pipes:** Implementasi *UV-scrolling shader* pada pipa penghubung antar zona untuk memvisualisasikan aliran proses.
+- [x] **[P1] Industrial Dark HUD:** Bangun panel *overlay* kiri/kanan untuk metrik global (TBS Intake, OER, Total CPO) dan *inspector panel* saat mesin diklik.
 
 **Definition of Done (DoD):** User dapat membuka browser, memutar pabrik 3D pada 60 FPS, berpindah antar 4 zona, dan mengklik tangki CPO untuk melihat isi cairan dalam mode X-Ray.
 
