@@ -1,8 +1,24 @@
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
+import { useMillStore } from '../../store/useMillStore';
 import { getMillTextures } from '../../utils/proceduralTextures';
 import { InteractiveAsset } from './InteractiveAsset';
 
-export function Zone3Clarification() {
+export function Zone3Clarification({ reducedMotion = false }: { reducedMotion?: boolean }) {
   const textures = getMillTextures();
+  const fanRef = useRef<THREE.Group | null>(null);
+  const cstStatus = useMillStore((state) => state.tick.assets.cst_01?.status ?? 'OPTIMAL');
+
+  useFrame((_, delta) => {
+    if (!fanRef.current || reducedMotion || useMillStore.getState().isPaused) {
+      return;
+    }
+    fanRef.current.rotation.y += Math.min(delta, 0.05) * 6.5;
+  });
+
+  const stackColor =
+    cstStatus === 'CRITICAL' ? '#E5484D' : cstStatus === 'WARNING' ? '#E5A00D' : '#2BB673';
 
   return (
     <group name="zone_3_clarification">
@@ -106,6 +122,27 @@ export function Zone3Clarification() {
           <cylinderGeometry args={[0.42, 0.48, 0.7, 16]} />
           <meshStandardMaterial color="#273240" roughness={0.5} metalness={0.68} />
         </mesh>
+        {/* Spinning exhaust cooling fan atop CST & Industrial Stack Light */}
+        <group ref={fanRef} position={[0, 8.32, 0]}>
+          <mesh>
+            <boxGeometry args={[1.6, 0.06, 0.2]} />
+            <meshStandardMaterial color="#CBD5E1" roughness={0.35} metalness={0.75} />
+          </mesh>
+          <mesh rotation={[0, Math.PI / 2, 0]}>
+            <boxGeometry args={[1.6, 0.06, 0.2]} />
+            <meshStandardMaterial color="#CBD5E1" roughness={0.35} metalness={0.75} />
+          </mesh>
+        </group>
+        <group position={[2.65, 0.7, 2.2]}>
+          <mesh position={[0, 0.7, 0]}>
+            <cylinderGeometry args={[0.04, 0.04, 1.4, 8]} />
+            <meshStandardMaterial color="#94A3B8" metalness={0.7} roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 1.48, 0]}>
+            <cylinderGeometry args={[0.14, 0.14, 0.34, 12]} />
+            <meshStandardMaterial color={stackColor} emissive={stackColor} emissiveIntensity={2.0} />
+          </mesh>
+        </group>
       </InteractiveAsset>
 
       {/* Vacuum Oil Dryer */}

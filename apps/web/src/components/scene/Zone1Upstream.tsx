@@ -520,7 +520,13 @@ function QueuedFfbTrucks({ isNight }: { isNight: boolean }) {
 }
 
 /** TBS fruit bunches riding continuously up the inclined scraper conveyor in 1 InstancedMesh draw call. */
-function ConveyorTbsStream({ reducedMotion }: { reducedMotion: boolean }) {
+function ConveyorTbsStream({
+  reducedMotion,
+  unripeBatch,
+}: {
+  reducedMotion: boolean;
+  unripeBatch: boolean;
+}) {
   const textures = getMillTextures();
   const instRef = useRef<THREE.InstancedMesh | null>(null);
   const dummyRef = useRef(new THREE.Object3D());
@@ -528,12 +534,12 @@ function ConveyorTbsStream({ reducedMotion }: { reducedMotion: boolean }) {
   const mat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        map: textures.tbsFruitMap,
+        map: unripeBatch ? textures.tbsUnripeMap : textures.tbsFruitMap,
         bumpMap: textures.tbsFruitBump,
         bumpScale: 0.08,
         roughness: 0.9,
       }),
-    [textures],
+    [textures, unripeBatch],
   );
 
   useEffect(() => {
@@ -574,8 +580,14 @@ function ConveyorTbsStream({ reducedMotion }: { reducedMotion: boolean }) {
 
 export function Zone1Upstream({ reducedMotion }: { reducedMotion: boolean }) {
   const lightingMode = useMillStore((state) => state.lightingMode);
+  const unripeBatch = useMillStore(
+    (state) =>
+      state.activeChaos.includes('LOW_GRADE_TBS') ||
+      (state.tick.assets.loading_ramp_01?.unripe_pct ?? 0) >= 10,
+  );
   const isNight = lightingMode === 'night';
   const textures = getMillTextures();
+  const activeFruitMap = unripeBatch ? textures.tbsUnripeMap : textures.tbsFruitMap;
 
   const barrierArmRef = useRef<THREE.Group | null>(null);
   const rampPileRef = useRef<THREE.Mesh | null>(null);
@@ -751,7 +763,7 @@ export function Zone1Upstream({ reducedMotion }: { reducedMotion: boolean }) {
             <mesh position={[0.25, 2.55, bz - 0.95]} rotation={[0, 0, -0.26]} castShadow>
               <boxGeometry args={[4.4, 0.62, 1.4]} />
               <meshStandardMaterial
-                map={textures.tbsFruitMap}
+                map={activeFruitMap}
                 bumpMap={textures.tbsFruitBump}
                 bumpScale={0.11}
                 roughness={0.9}
@@ -769,7 +781,7 @@ export function Zone1Upstream({ reducedMotion }: { reducedMotion: boolean }) {
         >
           <boxGeometry args={[2.5, 0.72, 2.2]} />
           <meshStandardMaterial
-            map={textures.tbsFruitMap}
+            map={activeFruitMap}
             bumpMap={textures.tbsFruitBump}
             bumpScale={0.12}
             roughness={0.9}
@@ -832,7 +844,7 @@ export function Zone1Upstream({ reducedMotion }: { reducedMotion: boolean }) {
         </group>
 
         {/* Animated TBS fruit bunches traveling up the scraper conveyor to Zone 2 */}
-        <ConveyorTbsStream reducedMotion={reducedMotion} />
+        <ConveyorTbsStream reducedMotion={reducedMotion} unripeBatch={unripeBatch} />
       </InteractiveAsset>
     </group>
   );

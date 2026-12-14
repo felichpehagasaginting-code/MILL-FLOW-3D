@@ -6,9 +6,11 @@ import { OVERVIEW_CAMERA } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import { AerialSplatLayer } from './AerialSplatLayer';
 import { CameraRig } from './CameraRig';
+import { CrisisFxLayer } from './CrisisFxLayer';
 import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
 import { H3HeatmapLayer } from './H3HeatmapLayer';
+import { InspectionDrone3D } from './InspectionDrone3D';
 import { MillArchitecture } from './MillArchitecture';
 import { MillEnvironment } from './MillEnvironment';
 import { MillPerimeter } from './MillPerimeter';
@@ -158,9 +160,11 @@ export function MillScene({
       <H3HeatmapLayer reducedMotion={reducedMotion} />
       <Zone1Upstream reducedMotion={reducedMotion} />
       <Zone2Process reducedMotion={reducedMotion} />
-      <Zone3Clarification />
+      <Zone3Clarification reducedMotion={reducedMotion} />
       <Zone4TankFarm reducedMotion={reducedMotion} />
       <FlowPipes reducedMotion={reducedMotion} />
+      <InspectionDrone3D reducedMotion={reducedMotion} />
+      <CrisisFxLayer reducedMotion={reducedMotion} />
       <SpatialAnomalyBeacons reducedMotion={reducedMotion} />
     </Canvas>
   );

@@ -203,20 +203,36 @@ function SterilizerVessel({ assetId, position, reducedMotion }: SterilizerVessel
 
 export function Zone2Process({ reducedMotion }: { reducedMotion: boolean }) {
   const textures = getMillTextures();
-  const thresherDrumRef = useRef<THREE.Mesh | null>(null);
+  const thresherDrumRef = useRef<THREE.Group | null>(null);
+  const digesterTopRef = useRef<THREE.Mesh | null>(null);
+  const digesterStatus = useMillStore((state) => state.tick.assets.digester_01?.status ?? 'OPTIMAL');
 
   useFrame((_, delta) => {
-    if (!thresherDrumRef.current || reducedMotion) {
+    if (reducedMotion) {
       return;
     }
     const state = useMillStore.getState();
     if (state.isPaused) {
       return;
     }
-    const rpm = state.tick.assets.thresher_01?.rpm ?? 23.5;
-    const radPerSec = (rpm * Math.PI * 2) / 60;
-    thresherDrumRef.current.rotation.y += radPerSec * Math.min(delta, 0.05) * 0.45;
+    const dt = Math.min(delta, 0.05);
+    if (thresherDrumRef.current) {
+      const rpm = state.tick.assets.thresher_01?.rpm ?? 23.5;
+      const radPerSec = (rpm * Math.PI * 2) / 60;
+      thresherDrumRef.current.rotation.y += radPerSec * dt * 0.45;
+    }
+    if (digesterTopRef.current) {
+      const rpm = state.tick.assets.digester_01?.rpm ?? 26.0;
+      digesterTopRef.current.rotation.y += ((rpm * Math.PI * 2) / 60) * dt * 0.6;
+    }
   });
+
+  const stackColor =
+    digesterStatus === 'CRITICAL'
+      ? '#E5484D'
+      : digesterStatus === 'WARNING'
+        ? '#E5A00D'
+        : '#2BB673';
 
   return (
     <group name="zone_2_process">
@@ -251,17 +267,32 @@ export function Zone2Process({ reducedMotion }: { reducedMotion: boolean }) {
           />
         </mesh>
 
-        {/* Rotating stripper drum */}
+        {/* Rotating stripper drum with visible longitudinal lifter bars driven by live RPM */}
         <group position={[0, 4.1, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <mesh ref={thresherDrumRef} castShadow>
-            <cylinderGeometry args={[1.22, 1.22, 4.6, 14]} />
-            <meshStandardMaterial
-              map={textures.corrugatedMap}
-              color="#8596A8"
-              roughness={0.45}
-              metalness={0.68}
-            />
-          </mesh>
+          <group ref={thresherDrumRef}>
+            <mesh castShadow>
+              <cylinderGeometry args={[1.22, 1.22, 4.6, 14]} />
+              <meshStandardMaterial
+                map={textures.corrugatedMap}
+                color="#8596A8"
+                roughness={0.45}
+                metalness={0.68}
+              />
+            </mesh>
+            {[0, 1, 2, 3].map((barIdx) => {
+              const a = (barIdx * Math.PI) / 2;
+              return (
+                <mesh
+                  key={barIdx}
+                  position={[Math.cos(a) * 1.26, 0, Math.sin(a) * 1.26]}
+                  rotation={[0, -a, 0]}
+                >
+                  <boxGeometry args={[0.1, 4.5, 0.14]} />
+                  <meshStandardMaterial color="#E5A00D" roughness={0.42} metalness={0.55} />
+                </mesh>
+              );
+            })}
+          </group>
         </group>
 
         {/* Protective upper drum hood */}
@@ -331,10 +362,21 @@ export function Zone2Process({ reducedMotion }: { reducedMotion: boolean }) {
             metalness={0.72}
           />
         </mesh>
-        <mesh position={[-0.2, 6.85, 0]} castShadow>
+        <mesh ref={digesterTopRef} position={[-0.2, 6.85, 0]} castShadow>
           <cylinderGeometry args={[0.55, 0.65, 0.75, 16]} />
           <meshStandardMaterial color="#D9910A" roughness={0.42} metalness={0.38} />
         </mesh>
+        {/* Industrial 3-color status stack light */}
+        <group position={[2.1, 2.2, 1.85]}>
+          <mesh position={[0, 0.65, 0]}>
+            <cylinderGeometry args={[0.04, 0.04, 1.3, 8]} />
+            <meshStandardMaterial color="#94A3B8" metalness={0.7} roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 1.38, 0]}>
+            <cylinderGeometry args={[0.14, 0.14, 0.34, 12]} />
+            <meshStandardMaterial color={stackColor} emissive={stackColor} emissiveIntensity={2.0} />
+          </mesh>
+        </group>
       </InteractiveAsset>
 
       {/* Rail-guided FFB Fruit Cages (Lori) shuttling along Sterilizer tracks */}
