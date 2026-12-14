@@ -1,4 +1,13 @@
-import { Camera, Compass, Factory, Hexagon, Layers, Presentation, Sliders } from 'lucide-react';
+import {
+  BarChart3,
+  Camera,
+  Compass,
+  Factory,
+  Hexagon,
+  Layers,
+  Presentation,
+  Sliders,
+} from 'lucide-react';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 
@@ -10,6 +19,7 @@ export function ZoneDock() {
   const splatLayerEnabled = useMillStore((state) => state.splatLayerEnabled);
   const demoTourActive = useMillStore((state) => state.demoTourActive);
   const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
+  const analyticsPanelOpen = useMillStore((state) => state.analyticsPanelOpen);
 
   const selectView = useMillStore((state) => state.selectView);
   const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
@@ -18,6 +28,7 @@ export function ZoneDock() {
   const startDemoTour = useMillStore((state) => state.startDemoTour);
   const stopDemoTour = useMillStore((state) => state.stopDemoTour);
   const toggleGraphicsPanel = useMillStore((state) => state.toggleGraphicsPanel);
+  const toggleAnalyticsPanel = useMillStore((state) => state.toggleAnalyticsPanel);
 
   return (
     <nav
@@ -111,6 +122,25 @@ export function ZoneDock() {
             <span className="whitespace-nowrap">3DGS</span>
             <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
               G
+            </kbd>
+          </button>
+
+          {/* Shift Analytics & Time-Travel Replay (L) */}
+          <button
+            type="button"
+            onClick={toggleAnalyticsPanel}
+            aria-pressed={analyticsPanelOpen}
+            title="Analitik Shift, Grafik Tren & Time-Replay (tombol L)"
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              analyticsPanelOpen
+                ? 'border-[#7CC4FA] bg-[#7CC4FA]/15 text-[#7CC4FA]'
+                : 'border-transparent bg-[#18212C] text-[#EDF2F7] hover:border-[#334155]'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5 text-[#7CC4FA]" aria-hidden="true" />
+            <span className="whitespace-nowrap">Laporan</span>
+            <kbd className="hidden rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8] sm:inline-block">
+              L
             </kbd>
           </button>
 

@@ -7,6 +7,7 @@ import { CriticalAlertToast } from './components/hud/CriticalAlertToast';
 import { DemoTourBanner } from './components/hud/DemoTourBanner';
 import { GraphicsSettingsPanel } from './components/hud/GraphicsSettingsPanel';
 import { PerformanceHud } from './components/hud/PerformanceHud';
+import { ShiftAnalyticsDrawer } from './components/hud/ShiftAnalyticsDrawer';
 import {
   EmptySelectionHint,
   SceneErrorFallback,
@@ -154,6 +155,11 @@ export function App() {
         return;
       }
 
+      if (event.key === 'l' || event.key === 'L') {
+        store.toggleAnalyticsPanel();
+        return;
+      }
+
       if (event.key === 'q' || event.key === 'Q') {
         store.toggleGraphicsPanel();
         return;
@@ -183,6 +189,8 @@ export function App() {
           store.stopDemoTour();
         } else if (store.graphicsPanelOpen) {
           store.setGraphicsPanelOpen(false);
+        } else if (store.analyticsPanelOpen) {
+          store.setAnalyticsPanelOpen(false);
         } else if (store.selectedAssetId) {
           store.selectAsset(null);
         } else if (store.chaosPanelOpen) {
@@ -237,6 +245,7 @@ export function App() {
       <TopBar />
       <CriticalAlertToast />
       <AnomaliesDrawer />
+      <ShiftAnalyticsDrawer />
       <VisionPipPanel />
       <ChaosPanel />
       <GraphicsSettingsPanel />

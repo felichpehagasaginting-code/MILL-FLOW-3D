@@ -200,6 +200,18 @@ export interface TelemetryTick {
   assets: Record<string, AssetTelemetry>;
 }
 
+export interface TelemetryHistoryPoint {
+  timestamp: number;
+  global_metrics: GlobalMetrics;
+  sterilizer_1_bar: number;
+  tank_2_temp_c: number;
+  tank_2_level_pct: number;
+  tank_2_ffa_pct: number;
+  cst_oil_loss_pct: number;
+  ramp_unripe_pct: number;
+  tick: TelemetryTick;
+}
+
 export interface TankOverride {
   level_pct?: number;
   temp_c?: number;

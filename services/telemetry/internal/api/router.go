@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/historian"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/model"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/simulator"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/store"
@@ -28,6 +29,7 @@ type Server struct {
 	Store          store.Repository
 	Simulator      *simulator.Simulator
 	Hub            *ws.Hub
+	Historian      *historian.RingBuffer
 	AllowedOrigins map[string]bool
 	APIKey         string
 	limiter        *ipRateLimiter
@@ -56,6 +58,7 @@ func NewRouter(s *Server) http.Handler {
 
 	r.Route("/api", func(apiRouter chi.Router) {
 		apiRouter.Get("/assets", s.handleListAssets)
+		apiRouter.Get("/telemetry/history", s.handleTelemetryHistory)
 		apiRouter.Get("/anomalies/spatial", s.handleQuerySpatialAnomalies)
 		apiRouter.Get("/anomalies/h3-summary", s.handleH3Summary)
 		apiRouter.Get("/chaos/status", s.handleChaosStatus)
@@ -169,6 +172,41 @@ func (s *Server) handleTelemetryWS(w http.ResponseWriter, r *http.Request) {
 	})
 
 	s.Hub.ServeWS(w, r, tickPayload, chaosPayload, overridePayload)
+}
+
+func (s *Server) handleTelemetryHistory(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	minutes := 30
+	maxPoints := 120
+
+	if rawMin := strings.TrimSpace(q.Get("minutes")); rawMin != "" {
+		v, err := strconv.Atoi(rawMin)
+		if err != nil || v < 1 || v > 60 {
+			writeError(w, http.StatusBadRequest, "INVALID_MINUTES", "Parameter minutes harus bilangan bulat 1 sampai 60.")
+			return
+		}
+		minutes = v
+	}
+	if rawMax := strings.TrimSpace(q.Get("max_points")); rawMax != "" {
+		v, err := strconv.Atoi(rawMax)
+		if err != nil || v < 10 || v > 360 {
+			writeError(w, http.StatusBadRequest, "INVALID_MAX_POINTS", "Parameter max_points harus 10 sampai 360.")
+			return
+		}
+		maxPoints = v
+	}
+
+	var items []historian.HistorySample
+	if s.Historian != nil {
+		items = s.Historian.Query(minutes, maxPoints)
+	} else {
+		items = []historian.HistorySample{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":   items,
+		"total":   len(items),
+		"minutes": minutes,
+	})
 }
 
 func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {

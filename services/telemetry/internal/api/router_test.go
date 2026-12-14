@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/historian"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/model"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/simulator"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/store"
@@ -18,10 +19,15 @@ import (
 )
 
 func newTestServer() *httptest.Server {
+	sim := simulator.New()
+	hist := historian.NewRingBuffer(120, 0)
+	hist.Record(sim.Step(1.0, time.Now().UTC().Add(-2*time.Second)))
+	hist.Record(sim.Step(1.0, time.Now().UTC()))
 	srv := &Server{
 		Store:     store.NewMemoryStore(),
-		Simulator: simulator.New(),
+		Simulator: sim,
 		Hub:       ws.NewHub([]string{"localhost:*", "127.0.0.1:*"}),
+		Historian: hist,
 		AllowedOrigins: map[string]bool{
 			"http://localhost:5173": true,
 		},
@@ -325,5 +331,39 @@ func TestAPIKeyAuthAndSecurityHeaders(t *testing.T) {
 	defer func() { _ = authRes.Body.Close() }()
 	if authRes.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 with valid X-API-Key, got %d", authRes.StatusCode)
+	}
+}
+
+func TestTelemetryHistoryEndpoint(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	res, err := http.Get(ts.URL + "/api/telemetry/history?minutes=15&max_points=60")
+	if err != nil {
+		t.Fatalf("GET history failed: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", res.StatusCode)
+	}
+	var payload struct {
+		Total int                       `json:"total"`
+		Items []historian.HistorySample `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode history failed: %v", err)
+	}
+	if payload.Total != 2 || len(payload.Items) != 2 {
+		t.Fatalf("expected 2 seeded history items, got %d", payload.Total)
+	}
+
+	// Out-of-range minutes returns 400
+	bad, err := http.Get(ts.URL + "/api/telemetry/history?minutes=999")
+	if err != nil {
+		t.Fatalf("GET bad minutes failed: %v", err)
+	}
+	defer func() { _ = bad.Body.Close() }()
+	if bad.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for minutes=999, got %d", bad.StatusCode)
 	}
 }

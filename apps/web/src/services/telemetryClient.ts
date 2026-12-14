@@ -10,6 +10,7 @@ import type {
   SpatialAnomalyPage,
   TankOverride,
   TankOverridesStateMessage,
+  TelemetryHistoryPoint,
   TelemetryTick,
   ZoneId,
 } from '../types/mill';
@@ -209,6 +210,19 @@ export async function fetchH3Summary(
   const qs = params.toString();
   const url = `${getApiBaseUrl()}/anomalies/h3-summary${qs ? `?${qs}` : ''}`;
   const data = await fetchJsonWithTimeout<{ items: H3SummaryBucket[] }>(url);
+  return data.items;
+}
+
+export async function fetchTelemetryHistory(
+  minutes = 30,
+  maxPoints = 120,
+): Promise<TelemetryHistoryPoint[]> {
+  const params = new URLSearchParams({
+    minutes: String(minutes),
+    max_points: String(maxPoints),
+  });
+  const url = `${getApiBaseUrl()}/telemetry/history?${params.toString()}`;
+  const data = await fetchJsonWithTimeout<{ items: TelemetryHistoryPoint[] }>(url);
   return data.items;
 }
 

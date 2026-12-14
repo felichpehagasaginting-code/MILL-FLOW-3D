@@ -96,6 +96,7 @@ export function EmptySelectionHint() {
   const visionPipOpen = useMillStore((state) => state.visionPipOpen);
   const chaosPanelOpen = useMillStore((state) => state.chaosPanelOpen);
   const graphicsPanelOpen = useMillStore((state) => state.graphicsPanelOpen);
+  const analyticsPanelOpen = useMillStore((state) => state.analyticsPanelOpen);
   const demoTourActive = useMillStore((state) => state.demoTourActive);
   const selectAsset = useMillStore((state) => state.selectAsset);
 
@@ -105,6 +106,7 @@ export function EmptySelectionHint() {
     visionPipOpen ||
     chaosPanelOpen ||
     graphicsPanelOpen ||
+    analyticsPanelOpen ||
     demoTourActive
   ) {
     return null;

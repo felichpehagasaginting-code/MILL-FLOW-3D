@@ -38,6 +38,7 @@ import type {
   RenderPerfStats,
   SpatialAnomaly,
   TankOverride,
+  TelemetryHistoryPoint,
   TelemetryTick,
   TruckLiveStatus,
 } from '../types/mill';
@@ -85,6 +86,11 @@ interface MillStoreState {
   demoTourStepIndex: number;
   demoTourPaused: boolean;
 
+  // Phase 5 Wave 4: Shift Historian, Multi-Metric Trends & Time-Travel 3D Replay
+  telemetryHistory: TelemetryHistoryPoint[];
+  analyticsPanelOpen: boolean;
+  replayIndex: number | null;
+
   selectView: (view: CameraViewId) => void;
   selectAsset: (assetId: string | null) => void;
   setHoveredAsset: (assetId: string | null) => void;
@@ -128,6 +134,11 @@ interface MillStoreState {
   toggleDemoTourPause: () => void;
   setDemoTourStep: (index: number) => void;
   nextDemoTourStep: () => void;
+  setTelemetryHistory: (items: TelemetryHistoryPoint[]) => void;
+  toggleAnalyticsPanel: () => void;
+  setAnalyticsPanelOpen: (open: boolean) => void;
+  setReplayIndex: (index: number) => void;
+  exitReplayMode: () => void;
   triggerChaos: (scenario: ChaosTriggerType) => Promise<void>;
   resetChaos: () => Promise<void>;
   toggleTankXray: (assetId: string) => void;
@@ -154,23 +165,53 @@ function buildTruckStatus(elapsedSec: number): TruckLiveStatus {
   };
 }
 
+function tickToHistoryPoint(tick: TelemetryTick): TelemetryHistoryPoint {
+  return {
+    timestamp: tick.timestamp,
+    global_metrics: tick.global_metrics,
+    sterilizer_1_bar: tick.assets.sterilizer_01?.pressure_bar ?? 0,
+    tank_2_temp_c: tick.assets.cpo_tank_02?.temp_c ?? 0,
+    tank_2_level_pct: tick.assets.cpo_tank_02?.level_pct ?? 0,
+    tank_2_ffa_pct: tick.assets.cpo_tank_02?.ffa_pct ?? 0,
+    cst_oil_loss_pct: tick.assets.cst_01?.oer_loss_pct ?? 0,
+    ramp_unripe_pct: tick.assets.loading_ramp_01?.unripe_pct ?? 0,
+    tick,
+  };
+}
+
+function appendHistoryPoint(
+  history: TelemetryHistoryPoint[],
+  tick: TelemetryTick,
+): TelemetryHistoryPoint[] {
+  const last = history[history.length - 1];
+  if (last && tick.timestamp - last.timestamp < 1000) {
+    return history;
+  }
+  const next = [...history, tickToHistoryPoint(tick)];
+  return next.length > 180 ? next.slice(next.length - 180) : next;
+}
+
 function buildInitialTelemetry(): {
   simState: SimulatorState;
   tick: TelemetryTick;
   sterilizerHistory: number[];
+  telemetryHistory: TelemetryHistoryPoint[];
 } {
   let state = createInitialSimulatorState();
   const history: number[] = [];
-  let lastTick = stepTelemetrySimulator(state, 0).tick;
+  const points: TelemetryHistoryPoint[] = [];
+  const baseNow = Date.now() - 24 * 1500;
+  let lastTick = stepTelemetrySimulator(state, 0, {}, baseNow).tick;
 
   for (let i = 0; i < 24; i += 1) {
-    const stepped = stepTelemetrySimulator(state, 1.5);
+    const stepped = stepTelemetrySimulator(state, 1.5, {}, baseNow + (i + 1) * 1500);
     state = stepped.nextState;
     lastTick = stepped.tick;
     history.push(lastTick.assets.sterilizer_01?.pressure_bar ?? 0);
+    points.push(tickToHistoryPoint(lastTick));
   }
 
-  return { simState: state, tick: lastTick, sterilizerHistory: history };
+  return { simState: state, tick: lastTick, sterilizerHistory: history, telemetryHistory: points };
 }
 
 function buildLocalChaosAlert(scenario: ChaosScenario, seq: number): AnomalyAlertMessage {
@@ -265,6 +306,10 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   demoTourStepIndex: 0,
   demoTourPaused: false,
 
+  telemetryHistory: initial.telemetryHistory,
+  analyticsPanelOpen: false,
+  replayIndex: null,
+
   selectView: (view) =>
     set((state) => ({
       activeView: view,
@@ -316,6 +361,10 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       if (state.isPaused) {
         return state;
       }
+      const nextHistory = appendHistoryPoint(state.telemetryHistory, tick);
+      if (state.replayIndex !== null) {
+        return { telemetryHistory: nextHistory };
+      }
       const pressure = tick.assets.sterilizer_01?.pressure_bar ?? 0;
       const sterilizerHistory =
         state.sterilizerHistory.length >= MAX_HISTORY_POINTS
@@ -325,6 +374,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       return {
         tick,
         sterilizerHistory,
+        telemetryHistory: nextHistory,
       };
     }),
 
@@ -540,6 +590,51 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
       return { demoTourStepIndex: state.demoTourStepIndex + 1 };
     }),
 
+  setTelemetryHistory: (items) => set({ telemetryHistory: items }),
+
+  toggleAnalyticsPanel: () =>
+    set((state) => {
+      const nextOpen = !state.analyticsPanelOpen;
+      return {
+        analyticsPanelOpen: nextOpen,
+        anomaliesPanelOpen: nextOpen ? false : state.anomaliesPanelOpen,
+        visionPipOpen: nextOpen ? false : state.visionPipOpen,
+        chaosPanelOpen: nextOpen ? false : state.chaosPanelOpen,
+        replayIndex: nextOpen ? state.replayIndex : null,
+      };
+    }),
+
+  setAnalyticsPanelOpen: (open) =>
+    set((state) => ({
+      analyticsPanelOpen: open,
+      replayIndex: open ? state.replayIndex : null,
+    })),
+
+  setReplayIndex: (index) =>
+    set((state) => {
+      if (state.telemetryHistory.length === 0) {
+        return state;
+      }
+      const clamped = Math.max(0, Math.min(state.telemetryHistory.length - 1, index));
+      const point = state.telemetryHistory[clamped];
+      if (!point) {
+        return state;
+      }
+      return {
+        replayIndex: clamped,
+        tick: point.tick,
+      };
+    }),
+
+  exitReplayMode: () =>
+    set((state) => {
+      const latest = state.telemetryHistory[state.telemetryHistory.length - 1];
+      return {
+        replayIndex: null,
+        tick: latest ? latest.tick : state.tick,
+      };
+    }),
+
   triggerChaos: async (scenario) => {
     const scenariosToActivate: ChaosScenario[] =
       scenario === 'ALL_THREE'
@@ -711,15 +806,26 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
           ? [...state.sterilizerHistory.slice(1), pressure]
           : [...state.sterilizerHistory, pressure];
 
+      const nextHistory = appendHistoryPoint(state.telemetryHistory, tick);
       const nextTruckSec =
         syncTruckSec !== undefined
           ? syncTruckSec
           : state.truckElapsedSec + Math.min(dtSeconds, 0.5);
 
+      if (state.replayIndex !== null) {
+        return {
+          simState: nextState,
+          telemetryHistory: nextHistory,
+          truckElapsedSec: nextTruckSec,
+          truckStatus: buildTruckStatus(nextTruckSec),
+        };
+      }
+
       return {
         simState: nextState,
         tick,
         sterilizerHistory,
+        telemetryHistory: nextHistory,
         truckElapsedSec: nextTruckSec,
         truckStatus: buildTruckStatus(nextTruckSec),
       };

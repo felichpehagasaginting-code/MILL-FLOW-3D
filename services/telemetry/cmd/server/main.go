@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/api"
+	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/historian"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/simulator"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/store"
 	"github.com/felichpehagasaginting-code/mill-flow-3d/services/telemetry/internal/ws"
@@ -47,11 +48,19 @@ func main() {
 
 	sim := simulator.New()
 	hub := ws.NewHub(wsOriginPatterns)
+	hist := historian.NewRingBuffer(1800, time.Second)
+
+	// Seed 20 initial 1-second historical points so trend charts render immediately on boot
+	seedNow := time.Now().UTC().Add(-20 * time.Second)
+	for i := 0; i < 20; i++ {
+		hist.Record(sim.Step(1.0, seedNow.Add(time.Duration(i)*time.Second)))
+	}
 
 	srv := &api.Server{
 		Store:          repo,
 		Simulator:      sim,
 		Hub:            hub,
+		Historian:      hist,
 		AllowedOrigins: allowedOriginSet,
 		APIKey:         strings.TrimSpace(os.Getenv("MILLFLOW_API_KEY")),
 	}
@@ -75,6 +84,7 @@ func main() {
 				return
 			case now := <-ticker.C:
 				tick := sim.Step(dtSec, now.UTC())
+				hist.Record(tick)
 				if hub.ClientCount() > 0 {
 					_ = hub.BroadcastJSON(tick)
 				}

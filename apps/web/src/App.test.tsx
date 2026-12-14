@@ -46,6 +46,8 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       demoTourActive: false,
       demoTourStepIndex: 0,
       demoTourPaused: false,
+      analyticsPanelOpen: false,
+      replayIndex: null,
     });
     vi.restoreAllMocks();
     vi.spyOn(visionClient, 'checkVisionHealth').mockResolvedValue({
@@ -311,5 +313,14 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(await screen.findByText(/2\/8 · Zona 1/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Hentikan tur demo/i }));
     expect(useMillStore.getState().demoTourActive).toBe(false);
+
+    // Open Shift Analytics & Time-Travel Replay via hotkey L
+    fireEvent.keyDown(window, { key: 'l' });
+    expect(await screen.findByText(/Analitik Shift & Replay/i)).toBeInTheDocument();
+    const scrubber = screen.getByLabelText(/Slider Time-Travel Replay/i);
+    fireEvent.change(scrubber, { target: { value: '2' } });
+    expect(useMillStore.getState().replayIndex).toBe(2);
+    fireEvent.click(screen.getByRole('button', { name: /Kembali ke Live/i }));
+    expect(useMillStore.getState().replayIndex).toBeNull();
   });
 });
