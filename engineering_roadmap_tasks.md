@@ -34,10 +34,10 @@ Dokumen ini memecah pembangunan **MILL-FLOW 3D** menjadi 4 fase terstruktur. Set
 ## Fase 3: Computer Vision & 2D-to-3D Anomaly Bridge (Minggu 5–6)
 **Target:** Integrasi deteksi AI dari video kamera/drone yang langsung memunculkan *3D spatial beacon* di lokasi objek pada Digital Twin.
 
-- [ ] **[P0] Python Vision Worker:** Bangun *service* Python (FastAPI + ONNX Runtime) untuk menjalankan inferensi pada *video feed* (TBS di *loading ramp* & inspeksi eksterior tangki).
-- [ ] **[P0] 2D-to-3D Backprojection Module:** Implementasi pemetaan koordinat *bounding box* 2D ke koordinat 3D $(X, Y, Z)$ dan indeks H3.
-- [ ] **[P0] Anomaly Event Pipeline:** Hubungkan hasil deteksi Python $\to$ Go Backend $\to$ simpan ke PostGIS $\to$ *broadcast* `ANOMALY_ALERT` ke Frontend.
-- [ ] **[P1] Picture-in-Picture (PiP) Vision Feed:** Tambahkan jendela video *live* di pojok HUD yang menampilkan *bounding box* deteksi AI secara sinkron dengan *3D beacon* di peta pabrik.
+- [x] **[P0] Python Vision Worker:** Bangun *service* Python (FastAPI + ONNX Runtime) untuk menjalankan inferensi pada *video feed* (TBS di *loading ramp* & inspeksi eksterior tangki).
+- [x] **[P0] 2D-to-3D Backprojection Module:** Implementasi pemetaan koordinat *bounding box* 2D ke koordinat 3D $(X, Y, Z)$ dan indeks H3.
+- [x] **[P0] Anomaly Event Pipeline:** Hubungkan hasil deteksi Python $\to$ Go Backend $\to$ simpan ke PostGIS $\to$ *broadcast* `ANOMALY_ALERT` ke Frontend.
+- [x] **[P1] Picture-in-Picture (PiP) Vision Feed:** Tambahkan jendela video *live* di pojok HUD yang menampilkan *bounding box* deteksi AI secara sinkron dengan *3D beacon* di peta pabrik.
 
 **Definition of Done (DoD):** Saat anomali (misal TBS mentah atau korosi tangki) muncul di video PiP, pin merah 3D langsung berkedip di lokasi yang tepat pada model pabrik dan tersimpan di PostGIS.
 

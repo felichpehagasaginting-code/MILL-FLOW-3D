@@ -103,8 +103,8 @@ func TestSpatialQueryValidationAndCreateAnomalyBroadcastsWS(t *testing.T) {
 		t.Fatalf("expected initial TELEMETRY_TICK, got err=%v msg=%s", err, string(initMsg))
 	}
 
-	// POST new anomaly
-	body := `{"asset_id":"cpo_tank_02","source":"TELEMETRY_SENSOR","anomaly_type":"TANK_OVERHEAT","severity":0.92,"message":"Suhu heating coil Tangki #2 mencapai 68.5 C"}`
+	// POST new anomaly with exact 2D-to-3D backprojected position_3d
+	body := `{"asset_id":"cpo_tank_02","source":"VISION_DRONE","anomaly_type":"TANK_CORROSION","severity":0.92,"position_3d":[39.6,10.6,-0.4],"message":"Korosi atap Tangki #2 terdeteksi drone"}`
 	postRes, err := http.Post(ts.URL+"/api/anomalies", "application/json", bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatalf("POST /api/anomalies failed: %v", err)
@@ -114,7 +114,7 @@ func TestSpatialQueryValidationAndCreateAnomalyBroadcastsWS(t *testing.T) {
 		t.Fatalf("expected 201 Created, got %d", postRes.StatusCode)
 	}
 
-	// Verify WebSocket receives live ANOMALY_ALERT
+	// Verify WebSocket receives live ANOMALY_ALERT with exact position_3d
 	_, alertBytes, err := conn.Read(ctx)
 	if err != nil {
 		t.Fatalf("expected ANOMALY_ALERT on WS, got err=%v", err)
@@ -125,6 +125,23 @@ func TestSpatialQueryValidationAndCreateAnomalyBroadcastsWS(t *testing.T) {
 	}
 	if alert.Type != "ANOMALY_ALERT" || alert.AssetID != "cpo_tank_02" || alert.Severity != 0.92 {
 		t.Fatalf("unexpected alert payload: %+v", alert)
+	}
+	if alert.Position3D != [3]float64{39.6, 10.6, -0.4} {
+		t.Fatalf("expected exact backprojected position_3d, got %v", alert.Position3D)
+	}
+
+	// Out-of-bounds position_3d must return 400
+	badPos, err := http.Post(
+		ts.URL+"/api/anomalies",
+		"application/json",
+		bytes.NewBufferString(`{"asset_id":"cpo_tank_02","source":"VISION_DRONE","anomaly_type":"TEST","severity":0.5,"position_3d":[999,10,0]}`),
+	)
+	if err != nil {
+		t.Fatalf("POST bad position_3d failed: %v", err)
+	}
+	defer func() { _ = badPos.Body.Close() }()
+	if badPos.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for out-of-bounds position_3d, got %d", badPos.StatusCode)
 	}
 
 	// Verify H3 summary endpoint returns aggregated bucket

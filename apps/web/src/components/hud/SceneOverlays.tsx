@@ -92,9 +92,11 @@ export function SceneErrorFallback({ reason, onRetry }: SceneErrorFallbackProps)
 
 export function EmptySelectionHint() {
   const selectedAssetId = useMillStore((state) => state.selectedAssetId);
+  const anomaliesPanelOpen = useMillStore((state) => state.anomaliesPanelOpen);
+  const visionPipOpen = useMillStore((state) => state.visionPipOpen);
   const selectAsset = useMillStore((state) => state.selectAsset);
 
-  if (selectedAssetId) {
+  if (selectedAssetId || anomaliesPanelOpen || visionPipOpen) {
     return null;
   }
 

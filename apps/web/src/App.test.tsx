@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { useMillStore } from './store/useMillStore';
 import * as telemetryClient from './services/telemetryClient';
+import * as visionClient from './services/visionClient';
 import * as webglUtils from './utils/webgl';
 
 vi.mock('./components/scene/MillScene', () => ({
@@ -32,8 +33,14 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
       anomaliesTotal: 0,
       h3Summary: [],
       anomaliesPanelOpen: false,
+      visionPipOpen: false,
     });
     vi.restoreAllMocks();
+    vi.spyOn(visionClient, 'checkVisionHealth').mockResolvedValue({
+      status: 'ok',
+      detector: 'opencv-heuristic',
+      cameras: 3,
+    });
     vi.spyOn(telemetryClient, 'connectTelemetryStream').mockImplementation((handlers) => {
       handlers.onStatus('local');
       return () => {};
@@ -152,5 +159,45 @@ describe('MILL-FLOW 3D App HUD & interactions', () => {
     expect(await screen.findByText('Go Live WS')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'a' });
     expect(await screen.findByText(/Bercak korosi ringan/i)).toBeInTheDocument();
+  });
+
+  it('opens PiP Vision AI panel via V shortcut and projects scan result to 3D asset', async () => {
+    vi.spyOn(webglUtils, 'isWebGLAvailable').mockReturnValue(true);
+    vi.spyOn(visionClient, 'scanVisionCamera').mockResolvedValue({
+      camera_id: 'cam_drone_tankfarm',
+      scenario: 'anomaly',
+      detector: 'opencv-heuristic',
+      inference_ms: 8.4,
+      total_ms: 14.2,
+      forwarded_to_go: false,
+      forwarded_count: 0,
+      detections: [
+        {
+          bbox_2d: [280, 160, 82, 64],
+          label: 'TANK_CORROSION',
+          confidence: 0.91,
+          severity: 0.91,
+          asset_id: 'cpo_tank_02',
+          zone: 'ZONA_4_HILIR',
+          source: 'VISION_DRONE',
+          position_3d: [40.2, 11.1, -0.2],
+          lat: 3.595202,
+          lon: 98.672562,
+          alt: 23.1,
+          h3_index: '8b652a48a01dfff',
+          message: 'AI Drone mendeteksi korosi oksidasi pada permukaan atap Tangki CPO',
+        },
+      ],
+    });
+
+    render(<App />);
+
+    fireEvent.keyDown(window, { key: 'v' });
+    expect(await screen.findByText(/PiP Vision AI/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pindai → 3D/i }));
+    expect(await screen.findByText('TANK_CORROSION')).toBeInTheDocument();
+    expect(useMillStore.getState().selectedAssetId).toBe('cpo_tank_02');
+    expect(useMillStore.getState().anomalies[0]?.position_3d).toEqual([40.2, 11.1, -0.2]);
   });
 });

@@ -45,6 +45,7 @@ interface MillStoreState {
   anomaliesTotal: number;
   h3Summary: H3SummaryBucket[];
   anomaliesPanelOpen: boolean;
+  visionPipOpen: boolean;
 
   selectView: (view: CameraViewId) => void;
   selectAsset: (assetId: string | null) => void;
@@ -61,6 +62,8 @@ interface MillStoreState {
   pushAnomalyAlert: (alert: AnomalyAlertMessage) => void;
   toggleAnomaliesPanel: () => void;
   setAnomaliesPanelOpen: (open: boolean) => void;
+  toggleVisionPip: () => void;
+  setVisionPipOpen: (open: boolean) => void;
   toggleTankXray: (assetId: string) => void;
   setAllTanksXray: (enabled: boolean) => void;
   setTankOverride: (assetId: string, patch: TankOverride) => void;
@@ -125,6 +128,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
   anomaliesTotal: 0,
   h3Summary: [],
   anomaliesPanelOpen: false,
+  visionPipOpen: false,
 
   selectView: (view) =>
     set((state) => ({
@@ -156,6 +160,7 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         activeView: asset.zone,
         xrayTankIds: nextXray,
         anomaliesPanelOpen: isNarrowViewport ? false : state.anomaliesPanelOpen,
+        visionPipOpen: isNarrowViewport ? false : state.visionPipOpen,
         cameraRequestId: state.cameraRequestId + 1,
       };
     }),
@@ -230,11 +235,26 @@ export const useMillStore = create<MillStoreState>((set, get) => ({
         typeof window !== 'undefined' && window.innerWidth < 640;
       return {
         anomaliesPanelOpen: nextOpen,
+        visionPipOpen: nextOpen ? false : state.visionPipOpen,
         selectedAssetId: nextOpen && isNarrowViewport ? null : state.selectedAssetId,
       };
     }),
 
   setAnomaliesPanelOpen: (open) => set({ anomaliesPanelOpen: open }),
+
+  toggleVisionPip: () =>
+    set((state) => {
+      const nextOpen = !state.visionPipOpen;
+      const isNarrowViewport =
+        typeof window !== 'undefined' && window.innerWidth < 640;
+      return {
+        visionPipOpen: nextOpen,
+        anomaliesPanelOpen: nextOpen ? false : state.anomaliesPanelOpen,
+        selectedAssetId: nextOpen && isNarrowViewport ? null : state.selectedAssetId,
+      };
+    }),
+
+  setVisionPipOpen: (open) => set({ visionPipOpen: open }),
 
   toggleTankXray: (assetId) =>
     set((state) => ({

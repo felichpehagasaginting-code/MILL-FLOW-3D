@@ -244,6 +244,11 @@ func (m *MemoryStore) CreateAnomaly(_ context.Context, input model.CreateAnomaly
 		alt = *input.Alt
 	}
 
+	pos3D := asset.Position3D
+	if input.Position3D != nil {
+		pos3D = *input.Position3D
+	}
+
 	created := model.SpatialAnomaly{
 		ID:          m.nextID,
 		AssetID:     asset.AssetID,
@@ -253,7 +258,7 @@ func (m *MemoryStore) CreateAnomaly(_ context.Context, input model.CreateAnomaly
 		AnomalyType: input.AnomalyType,
 		Severity:    math.Round(input.Severity*100) / 100,
 		Message:     input.Message,
-		Position3D:  asset.Position3D,
+		Position3D:  pos3D,
 		Lat:         lat,
 		Lon:         lon,
 		Alt:         alt,

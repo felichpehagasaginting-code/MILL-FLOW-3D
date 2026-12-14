@@ -8,6 +8,7 @@ import { CameraRig } from './CameraRig';
 import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
 import { MillEnvironment } from './MillEnvironment';
+import { SpatialAnomalyBeacons } from './SpatialAnomalyBeacons';
 import { Zone1Upstream } from './Zone1Upstream';
 import { Zone2Process } from './Zone2Process';
 import { Zone3Clarification } from './Zone3Clarification';
@@ -105,6 +106,7 @@ export function MillScene({
       <Zone3Clarification />
       <Zone4TankFarm reducedMotion={reducedMotion} />
       <FlowPipes reducedMotion={reducedMotion} />
+      <SpatialAnomalyBeacons reducedMotion={reducedMotion} />
     </Canvas>
   );
 }

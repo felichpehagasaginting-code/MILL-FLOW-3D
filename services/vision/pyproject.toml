@@ -1,0 +1,31 @@
+[project]
+name = "mill-flow-vision"
+version = "0.1.0"
+description = "MILL-FLOW 3D Computer Vision Worker & 2D-to-3D Spatial Backprojection Engine"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "httpx>=0.28.0",
+    "python-multipart>=0.0.12",
+    "numpy>=2.0.0",
+    "opencv-python>=4.10.0",
+    "onnxruntime>=1.20.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

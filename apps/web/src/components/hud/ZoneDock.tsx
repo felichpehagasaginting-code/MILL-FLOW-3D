@@ -1,11 +1,13 @@
-import { Compass, Factory } from 'lucide-react';
+import { Camera, Compass, Factory } from 'lucide-react';
 import { MILL_ZONES } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 
 export function ZoneDock() {
   const activeView = useMillStore((state) => state.activeView);
   const selectedAssetId = useMillStore((state) => state.selectedAssetId);
+  const visionPipOpen = useMillStore((state) => state.visionPipOpen);
   const selectView = useMillStore((state) => state.selectView);
+  const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
 
   return (
     <nav
@@ -62,6 +64,21 @@ export function ZoneDock() {
               </button>
             );
           })}
+
+          {/* Mobile Vision PiP trigger inside scrollable dock so mobile TopBar stays spacious */}
+          <button
+            type="button"
+            onClick={toggleVisionPip}
+            aria-pressed={visionPipOpen}
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] md:hidden ${
+              visionPipOpen
+                ? 'border border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
+                : 'border border-transparent bg-[#18212C] text-[#EDF2F7]'
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5 text-[#E5A00D]" aria-hidden="true" />
+            <span className="whitespace-nowrap">Vision PiP</span>
+          </button>
         </div>
       </div>
     </nav>

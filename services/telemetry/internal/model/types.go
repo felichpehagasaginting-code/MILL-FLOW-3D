@@ -108,15 +108,16 @@ type AnomalyAlert struct {
 }
 
 type CreateAnomalyInput struct {
-	AssetID     string   `json:"asset_id"`
-	Source      string   `json:"source"`
-	AnomalyType string   `json:"anomaly_type"`
-	Severity    float64  `json:"severity"`
-	Message     string   `json:"message"`
-	Lat         *float64 `json:"lat,omitempty"`
-	Lon         *float64 `json:"lon,omitempty"`
-	Alt         *float64 `json:"alt,omitempty"`
-	SnapshotURL string   `json:"snapshot_url,omitempty"`
+	AssetID     string      `json:"asset_id"`
+	Source      string      `json:"source"`
+	AnomalyType string      `json:"anomaly_type"`
+	Severity    float64     `json:"severity"`
+	Message     string      `json:"message"`
+	Position3D  *[3]float64 `json:"position_3d,omitempty"`
+	Lat         *float64    `json:"lat,omitempty"`
+	Lon         *float64    `json:"lon,omitempty"`
+	Alt         *float64    `json:"alt,omitempty"`
+	SnapshotURL string      `json:"snapshot_url,omitempty"`
 }
 
 type SpatialAnomalyFilter struct {

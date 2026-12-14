@@ -1,4 +1,4 @@
-import { AlertTriangle, Moon, Pause, Play, RotateCcw, ScanEye, Sun } from 'lucide-react';
+import { AlertTriangle, Camera, Moon, Pause, Play, RotateCcw, ScanEye, Sun } from 'lucide-react';
 import { CPO_TANK_IDS } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 import { formatFixed, formatTons } from '../../utils/format';
@@ -10,11 +10,13 @@ export function TopBar() {
   const connectionMode = useMillStore((state) => state.connectionMode);
   const anomaliesTotal = useMillStore((state) => state.anomaliesTotal);
   const anomaliesPanelOpen = useMillStore((state) => state.anomaliesPanelOpen);
+  const visionPipOpen = useMillStore((state) => state.visionPipOpen);
   const xrayTankIds = useMillStore((state) => state.xrayTankIds);
 
   const togglePause = useMillStore((state) => state.togglePause);
   const toggleLightingMode = useMillStore((state) => state.toggleLightingMode);
   const toggleAnomaliesPanel = useMillStore((state) => state.toggleAnomaliesPanel);
+  const toggleVisionPip = useMillStore((state) => state.toggleVisionPip);
   const setAllTanksXray = useMillStore((state) => state.setAllTanksXray);
   const selectView = useMillStore((state) => state.selectView);
   const resetOverview = useMillStore((state) => state.resetOverview);
@@ -171,6 +173,24 @@ export function TopBar() {
 
         {/* Desktop quick controls */}
         <div className="hidden items-center gap-1.5 md:flex">
+          <button
+            type="button"
+            onClick={toggleVisionPip}
+            aria-pressed={visionPipOpen}
+            title="Picture-in-Picture Vision AI Feed (tombol V)"
+            className={`inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A00D] ${
+              visionPipOpen
+                ? 'border-[#E5A00D] bg-[#E5A00D]/15 text-[#E5A00D]'
+                : 'border-[#243040] bg-[#18212C] text-[#EDF2F7] hover:border-[#3A4D66]'
+            }`}
+          >
+            <Camera className="h-4 w-4 text-[#E5A00D]" aria-hidden="true" />
+            <span>Vision</span>
+            <kbd className="rounded bg-[#0B0F14] px-1.5 py-0.5 font-mono-num text-[10px] text-[#94A3B8]">
+              V
+            </kbd>
+          </button>
+
           <button
             type="button"
             onClick={toggleAnomaliesPanel}

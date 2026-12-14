@@ -278,6 +278,14 @@ func (s *Server) handleCreateAnomaly(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if input.Position3D != nil {
+		px, py, pz := input.Position3D[0], input.Position3D[1], input.Position3D[2]
+		if math.IsNaN(px) || math.IsNaN(py) || math.IsNaN(pz) ||
+			px < -80 || px > 80 || py < 0 || py > 40 || pz < -60 || pz > 60 {
+			writeError(w, http.StatusBadRequest, "INVALID_POSITION_3D", "position_3d di luar batas spasial kompleks pabrik.")
+			return
+		}
+	}
 
 	created, err := s.Store.CreateAnomaly(r.Context(), input)
 	if errors.Is(err, store.ErrAssetNotFound) {

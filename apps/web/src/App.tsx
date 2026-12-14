@@ -8,6 +8,7 @@ import {
   SceneLoadingOverlay,
 } from './components/hud/SceneOverlays';
 import { TopBar } from './components/hud/TopBar';
+import { VisionPipPanel } from './components/hud/VisionPipPanel';
 import { ZoneDock } from './components/hud/ZoneDock';
 import { MillScene } from './components/scene/MillScene';
 import { ASSET_MAP, MILL_ZONES } from './domain/millAssets';
@@ -108,6 +109,11 @@ export function App() {
         return;
       }
 
+      if (event.key === 'v' || event.key === 'V') {
+        store.toggleVisionPip();
+        return;
+      }
+
       if (event.key === 'x' || event.key === 'X') {
         const selected = store.selectedAssetId ? ASSET_MAP[store.selectedAssetId] : undefined;
         if (selected?.supportsXray) {
@@ -121,6 +127,8 @@ export function App() {
       if (event.key === 'Escape') {
         if (store.selectedAssetId) {
           store.selectAsset(null);
+        } else if (store.visionPipOpen) {
+          store.setVisionPipOpen(false);
         } else if (store.anomaliesPanelOpen) {
           store.setAnomaliesPanelOpen(false);
         } else if (store.activeView !== 'OVERVIEW') {
@@ -168,6 +176,7 @@ export function App() {
 
       <TopBar />
       <AnomaliesDrawer />
+      <VisionPipPanel />
       <EmptySelectionHint />
       <AssetInspector />
       <ZoneDock />

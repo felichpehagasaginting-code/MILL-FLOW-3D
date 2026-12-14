@@ -1,7 +1,6 @@
-import { useCallback, useRef, type ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { Html } from '@react-three/drei';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import type * as THREE from 'three';
+import type { ThreeEvent } from '@react-three/fiber';
 import { ASSET_MAP } from '../../domain/millAssets';
 import { useMillStore } from '../../store/useMillStore';
 
@@ -28,16 +27,6 @@ export function InteractiveAsset({
   const hasHighAnomaly = useMillStore((state) =>
     state.anomalies.some((a) => a.asset_id === assetId && a.severity >= 0.7),
   );
-  const beaconRef = useRef<THREE.Mesh | null>(null);
-
-  useFrame(({ clock }) => {
-    if (!beaconRef.current || !hasHighAnomaly) {
-      return;
-    }
-    const t = clock.getElapsedTime();
-    beaconRef.current.position.y = labelHeight + 0.55 + Math.sin(t * 3.2) * 0.25;
-    beaconRef.current.rotation.y = t * 1.8;
-  });
 
   const isSelected = selectedAssetId === assetId;
   const isHovered = hoveredAssetId === assetId;
@@ -101,24 +90,6 @@ export function InteractiveAsset({
             opacity={isSelected ? 0.9 : 0.65}
           />
         </mesh>
-      )}
-
-      {hasHighAnomaly && (
-        <group name={`${assetId}_anomaly_beacon`}>
-          <mesh ref={beaconRef} position={[0, labelHeight + 0.55, 0]}>
-            <octahedronGeometry args={[0.52, 0]} />
-            <meshStandardMaterial
-              color="#E5484D"
-              emissive="#E5484D"
-              emissiveIntensity={2.2}
-              roughness={0.25}
-            />
-          </mesh>
-          <mesh position={[0, (labelHeight + 0.2) * 0.5, 0]}>
-            <cylinderGeometry args={[0.04, 0.04, labelHeight + 0.2, 8]} />
-            <meshBasicMaterial color="#E5484D" transparent opacity={0.45} />
-          </mesh>
-        </group>
       )}
 
       {isHovered && !isSelected && asset && (

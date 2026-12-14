@@ -300,6 +300,11 @@ func (p *PostgresStore) CreateAnomaly(ctx context.Context, input model.CreateAno
 		return model.SpatialAnomaly{}, err
 	}
 
+	pos3D := asset.Position3D
+	if input.Position3D != nil {
+		pos3D = *input.Position3D
+	}
+
 	created.AssetID = asset.AssetID
 	created.AssetName = asset.Name
 	created.Zone = asset.Zone
@@ -307,7 +312,7 @@ func (p *PostgresStore) CreateAnomaly(ctx context.Context, input model.CreateAno
 	created.AnomalyType = input.AnomalyType
 	created.Severity = input.Severity
 	created.Message = input.Message
-	created.Position3D = asset.Position3D
+	created.Position3D = pos3D
 	created.Lat = lat
 	created.Lon = lon
 	created.Alt = alt

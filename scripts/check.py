@@ -9,6 +9,16 @@ def run_step(cmd, label, ok_codes=(0,), cwd=None):
     if subprocess.run(cmd, cwd=cwd).returncode not in ok_codes:
         sys.exit("GAGAL: " + label)
 
+def resolve_venv_tool(mod_dir: Path, name: str):
+    candidates = [
+        mod_dir / ".venv" / "Scripts" / f"{name}.exe",
+        mod_dir / ".venv" / "bin" / name,
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return shutil.which(name)
+
 every = "--all" in sys.argv
 cmd = ["ls-files", "-z"] if every else ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]
 files = [f for f in git(*cmd).decode().split("\0") if f]
@@ -52,10 +62,23 @@ if go_mods:
         if every:
             run_step([go, "build", "./..."], prefix + "go build", cwd=mod_dir)
 
-if Path("pyproject.toml").exists() or Path("requirements.txt").exists():
-    ruff = shutil.which("ruff") or sys.exit("GAGAL: ruff tidak ditemukan (install: pip install ruff)")
-    run_step([ruff, "check", "."], "ruff check")
-    pytest = shutil.which("pytest") or sys.exit("GAGAL: pytest tidak ditemukan (install: pip install pytest)")
-    run_step([pytest], "pytest", ok_codes=(0, 5))
+py_mods = [
+    p for p in [
+        Path("pyproject.toml"),
+        Path("requirements.txt"),
+        *sorted(Path("services").glob("*/pyproject.toml")),
+    ] if p.exists()
+]
+for mod in py_mods:
+    mod_dir = mod.parent
+    prefix = f"{mod_dir}: " if str(mod_dir) != "." else ""
+    ruff = resolve_venv_tool(mod_dir, "ruff") or sys.exit("GAGAL: ruff tidak ditemukan (install: pip install ruff)")
+    run_step([ruff, "check", "."], prefix + "ruff check", cwd=str(mod_dir))
+    py_exe = resolve_venv_tool(mod_dir, "python")
+    if py_exe and (mod_dir / ".venv").exists():
+        run_step([py_exe, "-m", "pytest"], prefix + "pytest", ok_codes=(0, 5), cwd=str(mod_dir))
+    else:
+        pytest = shutil.which("pytest") or sys.exit("GAGAL: pytest tidak ditemukan (install: pip install pytest)")
+        run_step([pytest], prefix + "pytest", ok_codes=(0, 5), cwd=str(mod_dir))
 
 print("Cek lolos.")
