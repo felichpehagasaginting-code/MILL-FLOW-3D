@@ -11,12 +11,14 @@ import { FactoryLighting } from './FactoryLighting';
 import { FlowPipes } from './FlowPipes';
 import { GroundContactShadows } from './GroundContactShadows';
 import { H3HeatmapLayer } from './H3HeatmapLayer';
+import { IndustrialDecalsLayer } from './IndustrialDecalsLayer';
 import { InspectionDrone3D } from './InspectionDrone3D';
 import { MillArchitecture } from './MillArchitecture';
 import { MillEnvironment } from './MillEnvironment';
 import { MillPerimeter } from './MillPerimeter';
 import { OperatorAvatar3D } from './OperatorAvatar3D';
 import { PostProcessingRig } from './PostProcessingRig';
+import { RainPuddlesLayer } from './RainPuddlesLayer';
 import { SkyAndWeatherLayer } from './SkyAndWeatherLayer';
 import { SpatialAnomalyBeacons } from './SpatialAnomalyBeacons';
 import { Zone1Upstream } from './Zone1Upstream';
@@ -158,6 +160,8 @@ export function MillScene({
       <OperatorAvatar3D />
 
       <MillEnvironment reducedMotion={reducedMotion} />
+      <IndustrialDecalsLayer />
+      <RainPuddlesLayer reducedMotion={reducedMotion} />
       <GroundContactShadows />
       <MillArchitecture />
       <MillPerimeter />
